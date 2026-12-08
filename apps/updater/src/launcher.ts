@@ -347,6 +347,9 @@ export async function launchManagedInstall(
   );
   const importer =
     options.importer ??
+    // The launcher runs as CommonJS and must load the managed server entry,
+    // which is resolved at runtime from the release directory.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     (async (specifier: string) => require(fileURLToPath(specifier)));
   const imported = await importer(pathToFileURL(serverMain).href);
   return { plan, imported };

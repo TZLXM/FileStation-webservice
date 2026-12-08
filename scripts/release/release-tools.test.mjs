@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import {
   copyFile,
   cp,
   mkdir,
   mkdtemp,
   readFile,
-  readdir,
   rm,
   stat,
   writeFile,
@@ -1532,7 +1531,7 @@ test("shared protocol exports and CI release-tool test wiring are present", asyn
   );
   assert.match(
     workflow,
-    /^        run: node --test scripts\/release\/release-tools\.test\.mjs scripts\/release\/resolve-candidate\.test\.mjs\r?$/m,
+    /^ {8}run: node --test scripts\/release\/release-tools\.test\.mjs scripts\/release\/resolve-candidate\.test\.mjs\r?$/m,
   );
 });
 
@@ -1571,7 +1570,7 @@ test("CI and release verification build updater dependencies before server tests
 for (const [workflowName, jobName] of [["ci.yml", "test"], ["release.yml", "verify"]]) {
   test(`${workflowName} builds server projection prerequisites before Web tests`, async () => {
     const workflow = await readFile(new URL(`../../.github/workflows/${workflowName}`, import.meta.url), "utf8");
-    const job = workflow.split(`  ${jobName}:`)[1]?.split(/^  [\w-]+:/m)[0];
+    const job = workflow.split(`  ${jobName}:`)[1]?.split(/^ {2}[\w-]+:/m)[0];
     assert.ok(job, `${workflowName} must retain its ${jobName} job`);
     const beforeWeb = job.split("      - name: Web unit tests")[0];
     assert.notEqual(beforeWeb, job, "Web test step must be present");

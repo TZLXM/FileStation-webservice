@@ -56,11 +56,10 @@ function discardRequestBody(req: Request, res: Response): Promise<void> {
   if (req.readableEnded || req.destroyed) return Promise.resolve();
   return new Promise((resolve) => {
     let settled = false;
-    let deadline: NodeJS.Timeout | undefined;
     const finish = (closeConnection: boolean) => {
       if (settled) return;
       settled = true;
-      if (deadline) clearTimeout(deadline);
+      clearTimeout(deadline);
       if (closeConnection) res.shouldKeepAlive = false;
       req.removeListener('end', onEnd);
       req.removeListener('close', onClose);
@@ -71,11 +70,13 @@ function discardRequestBody(req: Request, res: Response): Promise<void> {
     const onEnd = () => finish(false);
     const onClose = () => finish(!req.complete);
     const onAbort = () => finish(true);
+    // Declared after the handlers but before they can run: the drain grace
+    // period must never be cleared before it exists.
+    const deadline = setTimeout(() => finish(true), REQUEST_DRAIN_GRACE_MS);
     req.once('end', onEnd);
     req.once('close', onClose);
     req.once('aborted', onAbort);
     req.once('error', onAbort);
-    deadline = setTimeout(() => finish(true), REQUEST_DRAIN_GRACE_MS);
     req.resume();
     if (req.readableEnded || req.destroyed) finish(req.destroyed && !req.complete);
   });

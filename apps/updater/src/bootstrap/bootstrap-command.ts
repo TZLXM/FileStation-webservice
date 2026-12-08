@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import {
   copyFile,
   lstat,
-  mkdir,
   readFile,
   readdir,
   readlink,
@@ -159,7 +158,6 @@ class BootstrapDurableFileSystem extends NodeDurableFileSystem {
   }
 }
 
-const PATH_KEYS = ["database", "storage", "temp"] as const;
 const TERMINAL_PHASES = new Set([
   "COMMITTED",
   "ROLLED_BACK",

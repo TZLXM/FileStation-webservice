@@ -11,7 +11,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { UploadSession, UploadStatus } from './entities/upload-session.entity';
 import { UploadPart, UploadPartStatus } from './entities/upload-part.entity';
-import { File, FileStatus } from './entities/file.entity';
+import { File } from './entities/file.entity';
 import { Folder } from '../folders/entities/folder.entity';
 import { StorageService } from './storage.service';
 import { SettingsService } from '../settings/settings.service';

@@ -28,7 +28,7 @@ export interface ArchiveLimits {
   maxTotalBytes?: number;
   maxRatio?: number;
 }
-interface Limits extends Required<ArchiveLimits> {}
+type Limits = Required<ArchiveLimits>;
 export interface ArchiveMember {
   readonly path: string;
   readonly size: number;

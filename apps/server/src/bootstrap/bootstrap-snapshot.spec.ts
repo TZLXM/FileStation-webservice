@@ -1,6 +1,5 @@
 import {
   mkdtemp,
-  readFile,
   rm,
   stat,
   writeFile,

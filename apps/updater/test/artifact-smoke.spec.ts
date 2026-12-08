@@ -238,6 +238,8 @@ function findTarHeader(bytes: Buffer, member: string): number {
       bytes
         .subarray(offset + 124, offset + 136)
         .toString("ascii")
+        // NUL padding terminates the numeric field in this header.
+        // eslint-disable-next-line no-control-regex
         .replace(/(?:\u0000| )+$/u, ""),
       8,
     );

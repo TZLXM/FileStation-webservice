@@ -4,16 +4,12 @@ import {
   mkdir,
   mkdtemp,
   rm,
-  truncate,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DataSource } from 'typeorm';
-import {
-  UpdateSpacePreflightService,
-  UPDATE_VOLUME_PLAN_OPTIONS,
-} from './update-space-preflight.service';
+import { UpdateSpacePreflightService } from './update-space-preflight.service';
 import { VerifiedUpdateCandidate } from './update-types';
 
 const logicalBytes = 200 * 1024 * 1024;

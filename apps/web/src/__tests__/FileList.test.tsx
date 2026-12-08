@@ -55,7 +55,7 @@ describe('FileList responsive views', () => {
   });
 
   it('renders a mobile card alongside the desktop table with all file actions reachable', () => {
-    const { container } = render(<FileList files={[file]} total={1} page={1} onPageChange={vi.fn()} onChanged={vi.fn()} />);
+    render(<FileList files={[file]} total={1} page={1} onPageChange={vi.fn()} onChanged={vi.fn()} />);
 
     const card = screen.getByRole('article', { name: file.filename });
     expect(card).toHaveClass('bg-white', 'rounded-lg');

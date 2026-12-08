@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, readlink, rm } from "node:fs/promises";
+import { lstat, mkdir, readdir, readlink } from "node:fs/promises";
 import path from "node:path";
 import {
   CurrentLinkAmbiguousError,
@@ -6,6 +6,10 @@ import {
 } from "./current-link";
 import { makeJournal } from "../test-support";
 import { context, createTempRoot, InjectableDurableFs } from "../test-support";
+
+// Real junction switching and process handoff exceed Jest's 5 s default when
+// the suite runs alongside the rest of the updater tests.
+jest.setTimeout(30_000);
 
 describe("CurrentLinkSwitcher", () => {
   const winTest = process.platform === "win32" ? it : it.skip;

@@ -11,7 +11,6 @@ import { makeJournal } from "../test-support";
 import {
   InjectableDurableFs,
   FIXED_NOW,
-  context,
   createTempRoot,
   handoffHash,
 } from "../test-support";

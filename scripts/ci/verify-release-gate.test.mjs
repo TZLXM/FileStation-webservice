@@ -897,6 +897,6 @@ test("v0.2.0 retains its historical Phase 2 evidence schema", async () => {
 
 test("CI runs release-gate tests without treating pending production evidence as passing", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^        run: node --test scripts\/ci\/verify-release-gate\.test\.mjs\r?$/m);
+  assert.match(workflow, /^ {8}run: node --test scripts\/ci\/verify-release-gate\.test\.mjs\r?$/m);
   assert.doesNotMatch(workflow, /run:.*(?:npm run verify:release-gate|node scripts\/ci\/verify-release-gate\.mjs)/);
 });

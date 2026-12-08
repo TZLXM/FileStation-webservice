@@ -46,6 +46,9 @@ export function planProductionEnvironment(
 }
 
 function encodePath(name: string, value: string): string {
+  // Control characters cannot travel through a dotenv value, so they are
+  // rejected rather than escaped.
+  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(value)) throw new Error(`${name} contains an unsupported dotenv control character`);
   for (const quote of ["'", "`", '"']) {
     if (value.includes(quote)) continue;

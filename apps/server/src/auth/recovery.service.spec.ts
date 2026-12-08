@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource, Repository } from 'typeorm';
-import { UnauthorizedException } from '@nestjs/common';
 import { AccountsService } from '../accounts/accounts.service';
 import { AdminAccount } from '../accounts/entities/admin-account.entity';
 import { InitialSchema1700000000000 } from '../database/migrations/1700000000000-initial-schema';

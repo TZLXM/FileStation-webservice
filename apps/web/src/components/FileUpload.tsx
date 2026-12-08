@@ -212,11 +212,14 @@ export default function FileUpload({ onUploadComplete, folderId }: {
     const stillCurrent = () => active && probeLifecycleRef.current === lifecycle;
     entries.forEach((entry) => { void probeUpload(entry, stillCurrent); });
 
+    // Capture the stable Set so cleanup never reads a ref whose contents may
+    // have changed by the time the effect is torn down.
+    const controllers = requestControllersRef.current;
     return () => {
       active = false;
       probeLifecycleRef.current += 1;
-      requestControllersRef.current.forEach((controller) => controller.abort());
-      requestControllersRef.current.clear();
+      controllers.forEach((controller) => controller.abort());
+      controllers.clear();
     };
   }, [probeUpload]);
 

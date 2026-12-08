@@ -49,7 +49,7 @@ function crc32(bytes: Buffer): number {
   return (value ^ 0xffffffff) >>> 0;
 }
 
-export function buildZip(entries: ZipEntry[], version = '0.2.5'): Buffer {
+export function buildZip(entries: ZipEntry[], _version = '0.2.5'): Buffer {
   const local: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;

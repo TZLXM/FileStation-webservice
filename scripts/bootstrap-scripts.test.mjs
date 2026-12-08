@@ -4,13 +4,11 @@ import {
   mkdir,
   mkdtemp,
   readFile,
-  rename,
   rm,
   symlink,
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { constants } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -202,11 +200,10 @@ test("PowerShell scripts parse and bootstrap/launch dry runs stay inside the fix
       fixture.root.startsWith(tmpdir() + path.sep) &&
       path.basename(fixture.root).startsWith("filestation-task6-script-")
     ) {
-      try {
-        await unlink(path.join(fixture.install, "current"));
-      } catch (error) {
+      await unlink(path.join(fixture.install, "current")).catch((error) => {
+        // A missing link is the expected state; anything else must surface.
         if (error.code !== "ENOENT") throw error;
-      }
+      });
       await rm(fixture.root, { recursive: true, force: true });
     }
   }

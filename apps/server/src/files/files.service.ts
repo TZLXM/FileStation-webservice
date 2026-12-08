@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, GoneException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, GoneException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Not, In, IsNull, DataSource } from 'typeorm';
 import { File, FileStatus } from './entities/file.entity';

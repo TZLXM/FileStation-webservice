@@ -113,7 +113,7 @@ describe('recovery-code authentication (e2e)', () => {
   });
 
   it('validates request DTOs and requires an administrator for code generation', async () => {
-    const malformed = await request(app.getHttpServer())
+    await request(app.getHttpServer())
       .post('/api/v1/auth/recovery/verify')
       .send({ username: '', code: 7 })
       .expect(400);

@@ -11,7 +11,7 @@
     "build:shared": "npm run build --workspace=@filestation/shared",
     "build": "npm run build:runtime && npm run build --workspace=@filestation/server && npm run build --workspace=@filestation/web",
     "dev": "npm run dev:prepare && cross-env FILESTATION_WEB_URL=http://localhost:5173 concurrently \"npm run dev --workspace=@filestation/server\" \"npm run dev --workspace=@filestation/web\"",
-    "test": "npm run test --workspaces",
+    "test": "npm run test --workspaces --if-present",
     "test:release-tools": "node --test scripts/release/release-tools.test.mjs",
     "verify:release-gate": "node scripts/ci/verify-release-gate.mjs",
     "release:validate": "node scripts/release/validate-version.mjs",
@@ -20,17 +20,23 @@
     "release:package": "node scripts/release/package-artifact.mjs",
     "release:smoke": "node scripts/release/smoke-artifact.mjs",
     "typecheck": "npm run typecheck --workspace=@filestation/shared && npm run build:runtime && npm run typecheck --workspace=@filestation/update-core && npm run typecheck --workspace=@filestation/updater && npm run typecheck --workspace=@filestation/server && npm run typecheck --workspace=@filestation/web",
-    "lint": "npm run lint --workspaces",
+    "lint": "eslint . --max-warnings=0",
     "start": "cross-env FILESTATION_SERVE_STATIC=true FILESTATION_HOST=0.0.0.0 node apps/server/dist/main.js",
     "start:bynginx": "cross-env FILESTATION_SERVE_STATIC=false FILESTATION_HOST=127.0.0.1 node apps/server/dist/main.js",
     "build:runtime": "npm run build:shared && npm run build --workspace=@filestation/update-core && npm run build --workspace=@filestation/updater",
     "dev:prepare": "npm run build:runtime"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/node": "^20.0.0",
     "concurrently": "^9.2.5",
     "cross-env": "^10.1.0",
-    "typescript": "^5.5.0"
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.5.0",
+    "typescript": "^5.5.0",
+    "typescript-eslint": "^8.75.0"
   },
   "overrides": {
     "@nestjs/common@10.4.22": {

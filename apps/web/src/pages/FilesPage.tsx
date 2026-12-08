@@ -12,7 +12,7 @@ export default function FilesPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null); // null=全部, 'root'=根目录, uuid=指定文件夹
-  const [treeRefreshKey, setTreeRefreshKey] = useState(0);
+  const [treeRefreshKey] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
   const skipDrawerFocusRestoreRef = useRef(false);

@@ -332,7 +332,6 @@ describe('SettingsPage Phase 2 sections', () => {
   });
 
   it('does not surface a rejected TOTP refresh after a newer status refresh succeeds', async () => {
-    let activeOnServer = false;
     let settingsReads = 0;
     let rejectEnableRefresh!: (error: Error) => void;
     const settingsResponse = (active: boolean) => ({
@@ -360,8 +359,6 @@ describe('SettingsPage Phase 2 sections', () => {
           qr_code_data_url: 'data:image/png;base64,ZXJyb3I=',
         } } as never;
       }
-      if (path === '/auth/totp/confirm') activeOnServer = true;
-      if (path === '/auth/totp/disable') activeOnServer = false;
       return { data: null } as never;
     });
 

@@ -25,7 +25,7 @@ interface FetchScript {
   fail?: boolean;
 }
 
-function releaseBytes(fixture: SignedManifestFixture): Buffer {
+function releaseBytes(): Buffer {
   return Buffer.from(
     JSON.stringify({
       draft: false,
@@ -62,7 +62,7 @@ function scriptedFetch(
     }
     const step = callInScript++;
     if (step === 0) {
-      return new Response(releaseBytes(script.fixture), { status: 200 });
+      return new Response(releaseBytes(), { status: 200 });
     }
     if (step === 1) {
       return new Response(script.fixture.bytes, { status: 200 });

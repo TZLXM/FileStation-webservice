@@ -3,7 +3,6 @@ import { UploadsService } from './uploads.service';
 import { JwtAuthGuard } from '../security/guards/jwt-auth.guard';
 import { InitUploadDto } from './dto/init-upload.dto';
 import { CompleteUploadDto } from './dto/complete-upload.dto';
-import { ApiResponse } from '@filestation/shared';
 import { Request, Response as ExpressResponse } from 'express';
 import { RequireScopes } from '../security/decorators/require-scopes.decorator';
 import { AuditAction, AuditService } from '../audit/audit.service';

@@ -172,5 +172,13 @@ test.each(["windows-x64", "linux-x64"])(
    const help=spawnSync("bash",[filename,"--help"],{encoding:"utf8",cwd:output});expect(help.status).toBe(0);expect(help.stdout).toContain(`bash scripts/${name}.sh`);
    const run=spawnSync("bash",[filename,"--root",output,"--dry-run"],{encoding:"utf8",cwd:output});expect(run.stderr).toBe("");expect(run.status).toBe(0);expect(run.stdout).toContain(`fixture-${command}`);
   }
- } finally { if(!path.basename(dir).startsWith("fs-linux-helpers-"))throw new Error("unsafe fixture cleanup");await rm(dir,{recursive:true,force:true}); }
+ } finally { await removeFixtureDirectory(dir); }
 });
+
+/** Refuses to delete anything that is not this test's own fixture directory. */
+async function removeFixtureDirectory(dir: string): Promise<void> {
+  if (!path.basename(dir).startsWith("fs-linux-helpers-")) {
+    throw new Error("unsafe fixture cleanup");
+  }
+  await rm(dir, { recursive: true, force: true });
+}

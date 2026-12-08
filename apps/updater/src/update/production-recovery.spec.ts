@@ -149,7 +149,7 @@ async function fixture(phase:AttemptPhase,pending?:string, reboot=false, liveOld
   const oldRequest=async(message:string)=>{
     let timer:ReturnType<typeof setTimeout>;
     try {await new Promise<void>((resolve,reject)=>{
-      const receive=(reply:{event?:string;error?:string})=>{old.removeListener('message',receive);reply.error?reject(new Error(reply.error)):resolve();};
+      const receive=(reply:{event?:string;error?:string})=>{old.removeListener('message',receive);if(reply.error)reject(new Error(reply.error));else resolve();};
       old.once('message',receive);timer=setTimeout(()=>{old.removeListener('message',receive);reject(new Error('old fixture IPC timeout: '+message));},10000);old.send(message);
     });}finally{clearTimeout(timer!);}
   };
@@ -226,7 +226,7 @@ async function fixture(phase:AttemptPhase,pending?:string, reboot=false, liveOld
       const state=await AttemptJournal.inspect(root);
       throw new Error(`fixture worker exceeded ${exitBudgetMs}ms at ${state.phase}/${state.pending?.action ?? 'no-pending'}; exit=${child.exitCode}/${child.signalCode}; ${output}`);
     }
-    try{output+=await readFile(path.join(root,'fixture-launch-error.txt'),'utf8');}catch{}
+    try{output+=await readFile(path.join(root,'fixture-launch-error.txt'),'utf8');}catch{/* the fixture may exit before writing this file */}
     return {code:child.exitCode,output};
   };
   const cleanup=async()=>{
@@ -245,7 +245,7 @@ async function fixture(phase:AttemptPhase,pending?:string, reboot=false, liveOld
       for(const child of ledger.children ?? []) {
         if(child && typeof child==='object') children.set(`${child.pid}:${child.createdAt}:${child.boot}`,child);
       }
-    }catch{}
+    }catch{/* cleanup must continue when the process ledger is absent or unreadable */}
     for(const child of children.values()) await stopDetachedChild(child,identity);
     await rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});
   };
@@ -294,7 +294,7 @@ async function publicRecover(v:Awaited<ReturnType<typeof fixture>>, fence?:numbe
   try {await exitedWithin(child,terminalPositive?recoveryWorkerBudgetMs:60_000);} catch(error) {
     child.kill('SIGKILL');await exitedWithin(child);throw new Error(`${error}: ${output}`);
   }
-  try {output+=await readFile(path.join(v.root,'fixture-launch-error.txt'),'utf8');}catch{}
+  try {output+=await readFile(path.join(v.root,'fixture-launch-error.txt'),'utf8');}catch{/* the fixture may exit before writing this file */}
   return {code:child.exitCode,output};
 }
 
@@ -695,7 +695,7 @@ describe('production recovery entry and stable launcher',()=>{
       expect(await readFile(v.paths.database,'utf8')).toBe(['PREPARED','MAINTENANCE','SNAPSHOT_READY'].includes(phase)?'changed-db':'verified-db');
       expect((await AttemptJournal.inspect(v.root)).pending).toBeNull();
       try {const response=await fetch(`http://127.0.0.1:${v.servicePort}`);expect(await response.json()).toEqual({version:'0.2.0'});}
-      catch(error){let detail='';for(const file of ['fixture-launch-error.txt','fixture-launch-exit.txt'])try{detail+=file+':'+await readFile(path.join(v.root,file),'utf8');}catch{}const last=(await AttemptJournal.inspect(v.root)).records.at(-1)?.result as any;detail+=' processAlive='+await identity.isProcessAlive(last.pid,last.createdAt);detail+=' portOwner='+await identity.listeningPid!(v.servicePort);throw new Error(String(error)+' cause='+String((error as any).cause)+' '+detail);}
+      catch(error){let detail='';for(const file of ['fixture-launch-error.txt','fixture-launch-exit.txt'])try{detail+=file+':'+await readFile(path.join(v.root,file),'utf8');}catch{/* missing diagnostic files only reduce detail */}const last=(await AttemptJournal.inspect(v.root)).records.at(-1)?.result as any;detail+=' processAlive='+await identity.isProcessAlive(last.pid,last.createdAt);detail+=' portOwner='+await identity.listeningPid!(v.servicePort);throw new Error(String(error)+' cause='+String((error as any).cause)+' '+detail);}
     } finally {await v.cleanup();}
   }, singleWorkerCaseBudgetMs);
   it.each(['verify-committed-restart','commit-update'])('resumes pending COMMITTED %s through a fresh stable launcher, preserving new DB',async action=>{

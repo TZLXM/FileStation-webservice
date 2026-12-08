@@ -9,10 +9,11 @@
     "build:root": "cross-env FILESTATION_BASE=/ vite build --outDir dist-root --emptyOutDir",
     "build:fs": "cross-env FILESTATION_BASE=/fs/ vite build --outDir dist-fs --emptyOutDir",
     "preview": "vite preview",
-    "test": "vitest",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src --ext ts,tsx"
+    "lint": "eslint . --max-warnings=0"
   },
   "dependencies": {
     "@filestation/shared": "*",

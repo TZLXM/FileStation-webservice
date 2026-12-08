@@ -179,7 +179,10 @@ export async function openWindowsFile(
     for (const h of handles.reverse()) {
       try {
         native.close(h);
-      } catch {}
+      } catch {
+        // Closing a handle that already failed is best effort; the original
+        // error is what must reach the caller.
+      }
     }
     throw e;
   }

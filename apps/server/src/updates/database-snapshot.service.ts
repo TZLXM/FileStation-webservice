@@ -30,10 +30,6 @@ export interface SnapshotMetadata {
   createdAt: string;
 }
 
-interface SnapshotConnection {
-  all<T>(sql: string, parameters?: unknown[]): Promise<T[]>;
-}
-
 const SAFE_BACKUP_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SNAPSHOT_DRAIN_TIMEOUT_MS = 60_000;
 

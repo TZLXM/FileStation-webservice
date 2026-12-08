@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { AccountsService } from '../accounts/accounts.service';
 import { SettingsService } from '../settings/settings.service';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, QueryRunner } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { Session } from './entities/session.entity';
 import { LoginChallenge } from './entities/login-challenge.entity';
 import { SystemMeta } from './entities/system-meta.entity';
