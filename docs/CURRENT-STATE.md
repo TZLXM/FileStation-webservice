@@ -1,5 +1,13 @@
 # Current State
 
+## 2026-12-08 用户报告的三项问题修复
+
+- **子路径部署的分享链接**：分享地址原先只由前端按 `import.meta.env.BASE_URL` 拼接，根路径产物部署在 `/fs/` 后面时分享链接会丢掉 `/fs`。现由服务端生成 `share_url_absolute`：优先取「设置 → 站点设置 → 对外访问地址」（新字段 `site.public_base_url`），其次按 `X-Forwarded-Prefix`、`X-Forwarded-Proto`、`X-Forwarded-Host`/`Host` 自动识别，最后回退到请求自身。设置值必须是 http(s) 绝对地址，拒绝内嵌凭据、查询串、片段、反斜杠、父目录段和重复斜杠；校验在写入时完成，历史损坏值读取时回退自动识别而不让分享功能整体失败。`POST /shares` 与 `GET /shares?file_id=` 都返回该字段，Web 优先使用它，旧版服务端不返回时仍回退到原拼接逻辑；MCP 的 `share_url_absolute` 使用同一解析。`deploy/nginx/filestation.conf` 的 `/fs/api/` 示例补充 `proxy_set_header X-Forwarded-Prefix /fs;`。
+- **旧版 Safari 登录后白屏**：`FilesPage` 直接调用 `MediaQueryList.addEventListener('change')`，该 API 从 Safari 14 才有，macOS 10.13 上的 Safari 报 `addEventListener is not a function` 并中断页面渲染。新增 `lib/media-query.ts` 的 `watchMediaQuery`，优先用 `addEventListener`，其次回退到已废弃的 `addListener/removeListener`，两者都没有时返回空退订函数。
+- **批量与文件夹上传**：上传区改为多选，最多 200 个文件按顺序逐个上传，显示「第 x/y 个文件」并在结束时汇总成功数量；新增「选择文件夹上传」，按 `webkitRelativePath` 在当前位置下建立虚拟文件夹层级，已存在的同名文件夹复用（先读 `/folders/tree` 建索引，仅对缺失层级 `POST /folders`）。单个文件仍复用原有的初始化、续传记录和分块校验流程，失败不再中断整批。
+- **验证**：lint 0/0；typecheck 通过；build 通过（dist-root 与 dist-fs）；server unit 58 suites / 364 passed / 20 todo；server E2E 18 suites / 144 passed；Web no-cache 24 files / 265 passed。新增用例覆盖公开基址的规范化与优先级、分享链接拼接、媒体查询订阅的三种引擎分支、多文件顺序上传与文件夹层级创建。
+- 产品版本仍为 `0.2.5`，未创建 0.2.6 的发布证据、release notes 或 tag。
+
 ## 2026-12-08 0.2.6 前置修复：MCP 下载、ESLint 门禁与根级测试
 
 - **MCP `download_file`（第 12 个工具）**：要求 `files:read`，按 `offset`/`length` 分片读取 active 文件，单次最多 8 MiB 原始字节，返回标准带填充 Base64、`next_offset` 与 `complete`；`offset` 超过文件大小返回 `INVALID_RANGE`，流字节数与请求不符返回 `STORAGE_READ_MISMATCH`，超长读取立即失败，不做无界内存分配。`mcp.tool_called` 审计只在成功读取后写入；缺 scope、越界和文件不存在都在读取存储前拒绝。E2E 覆盖整文件、三次跨 offset 分片与末段截断、零字节文件，以及缺 scope/越界/文件不存在时不触达存储且不留审计。工具清单断言由 11 个改为 12 个。
