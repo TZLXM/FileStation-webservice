@@ -105,6 +105,26 @@ canonical `/api/v1/...` 路径。根路径与 `/fs/` 初始化端点都保留仅
 刷新 Cookie 的调用未显式设置 `Path`，Express `res.cookie` 默认设置 `Path=/`，同时覆盖根路径和
 `/fs/`。若响应未包含 `Path` 属性，浏览器会按请求路径计算默认路径，并非始终为 `/`；不要为子路径另设不兼容的 Cookie Path。
 
+### 客户端 IP 与审计
+
+审计日志、登录锁定和 Token 记录都取 `req.ip`。应用默认开启
+`trust proxy = loopback`，即只有当请求来自本机时才采信 `X-Forwarded-For`，
+外部直连伪造的该头会被忽略。可用环境变量 `FILESTATION_TRUST_PROXY` 调整：
+
+| 取值 | 含义 |
+|------|------|
+| 留空 / `loopback` | 只信任本机代理（默认） |
+| `loopback,10.0.0.0/8` | 信任本机与指定网段的代理 |
+| `false` | 完全不信任转发头，`req.ip` 取套接字地址 |
+| `true` | 无条件信任任意来源的转发头，仅当上游一定会改写该头时使用 |
+
+**反代之外还有一层隧道时要单独确认。** 若入口是 FRP 等 TCP 隧道，隧道只转发字节，
+Nginx 的 `$remote_addr` 本身就是隧道客户端的地址（通常是 `127.0.0.1`），此时后端即使
+正确读取转发头也只能得到代理地址，审计里会显示同一 IP。要让真实 IP 穿到应用，需要
+隧道层保留来源：把隧道改成 HTTP(S) 类型（由 frps 注入 `X-Forwarded-For`），或启用
+FRP 的 `transport.proxyProtocolVersion = "v2"` 并在 Nginx 侧 `listen ... proxy_protocol`
+配合 `real_ip_header proxy_protocol`。改这两项都会影响现有入口，先确认回退方式再动。
+
 
 初始化安全限制覆盖 Express 默认接受的整个路径大小写变化和单个尾随斜杠：
 canonical `/api/v1/auth/init` 与 `/fs/api/v1/auth/init` 仍由精确 location

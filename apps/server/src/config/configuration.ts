@@ -1,5 +1,6 @@
 import { registerAs } from '@nestjs/config';
 import packageMetadata from '../../package.json';
+import { parseTrustProxy } from '../common/http/trust-proxy';
 
 export default registerAs('app', () => {
   const nodeEnv = process.env.NODE_ENV || 'development';
@@ -42,6 +43,8 @@ export default registerAs('app', () => {
     tempPath: process.env.FILESTATION_TEMP_PATH || './data/temp',
     dbPath: process.env.FILESTATION_DB_PATH || './data/filestation.db',
     jwtSecret: jwtSecret || 'dev-secret-change-in-production',
+    // 反向代理下从 X-Forwarded-For 解析客户端 IP；默认只信任本机代理。
+    trustProxy: parseTrustProxy(process.env.FILESTATION_TRUST_PROXY),
     jwtExpiresIn: '24h',
     refreshTokenExpiresIn: '7d',
     productVersion: packageMetadata.version,

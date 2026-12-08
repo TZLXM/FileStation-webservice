@@ -275,6 +275,7 @@ git diff --check
 | `FILESTATION_DB_PATH` | SQLite 数据库路径 | `./data/filestation.db` |
 | `FILESTATION_PORT` | 服务端口 | `8080` |
 | `JWT_SECRET` | JWT 与 TOTP 密文 key 派生 | 生产环境必须设置且保持稳定 |
+| `FILESTATION_TRUST_PROXY` | 采信 `X-Forwarded-For` 的可信代理范围 | `loopback`（只信任本机代理） |
 
 ### 11.3 发布检查清单
 
