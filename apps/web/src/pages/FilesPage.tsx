@@ -6,6 +6,7 @@ import AppLayout from '../components/AppLayout';
 import FileUpload from '../components/FileUpload';
 import FolderTree from '../components/FolderTree';
 import FileList from '../components/FileList';
+import { watchMediaQuery } from '../lib/media-query';
 
 export default function FilesPage() {
   const [files, setFiles] = useState<FileMetadata[]>([]);
@@ -95,16 +96,13 @@ export default function FilesPage() {
 
   useEffect(() => {
     const desktopQuery = window.matchMedia('(min-width: 768px)');
-    const handleBreakpointChange = (event: MediaQueryListEvent) => {
-      if (event.matches && drawerRef.current) {
+    return watchMediaQuery(desktopQuery, (matches) => {
+      if (matches && drawerRef.current) {
         // The hamburger is hidden at desktop width, so don't restore focus to it.
         skipDrawerFocusRestoreRef.current = true;
         setDrawerOpen(false);
       }
-    };
-
-    desktopQuery.addEventListener('change', handleBreakpointChange);
-    return () => desktopQuery.removeEventListener('change', handleBreakpointChange);
+    });
   }, []);
 
   const handleSelectFolder = (id: string | null) => {
