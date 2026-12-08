@@ -11,6 +11,7 @@ import { AuditService } from '../audit/audit.service';
 import { ShareProtection, ShareType } from '../shares/entities/share.entity';
 
 const MAX_MCP_PART_BYTES = 8 * 1024 * 1024;
+const MAX_MCP_DOWNLOAD_BYTES = 8 * 1024 * 1024;
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const BASE64_VALUES = new Int8Array(128).fill(-1);
 for (let index = 0; index < BASE64_ALPHABET.length; index++) {
@@ -58,6 +59,38 @@ function decodeMcpBase64(value: string): Buffer {
   }
 
   return Buffer.from(value, 'base64');
+}
+
+/** 只读收集固定长度的流；超出预期长度立即失败，避免为大文件分配无界内存。 */
+function collectExactBytes(stream: NodeJS.ReadableStream, expectedBytes: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let received = 0;
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      (stream as { destroy?: () => void }).destroy?.();
+      reject(error);
+    };
+    stream.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      received += chunk.length;
+      if (received > expectedBytes) {
+        fail(new Error(
+          `STORAGE_READ_OVERRUN: file stream returned more than the requested ${expectedBytes} bytes`,
+        ));
+        return;
+      }
+      chunks.push(Buffer.from(chunk));
+    });
+    stream.once('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
+    });
+    stream.once('error', (error: Error) => fail(error));
+  });
 }
 
 export interface McpPrincipal {
@@ -145,6 +178,49 @@ export class McpService {
           expires_at: file.expiresAt ? new Date(file.expiresAt).toISOString() : null,
           download_count: file.downloadCount,
         })),
+      });
+    });
+
+    registerTool('download_file', '读取文件内容：按 offset/length 分片返回标准带填充 Base64，单次最多 8 MiB 原始字节；complete=true 表示已读到文件末尾，否则用 next_offset 继续读取', {
+      file_id: z.string().min(1),
+      offset: z.number().int().min(0).default(0),
+      length: z.number().int().min(1).max(MAX_MCP_DOWNLOAD_BYTES).optional(),
+    }, async ({ file_id, offset, length }) => {
+      this.assertScope(principal, 'files:read');
+      const file = await this.filesService.getActiveFile(file_id);
+      if (offset > file.size) {
+        throw new Error(`INVALID_RANGE: offset ${offset} exceeds file size ${file.size}`);
+      }
+
+      const remaining = file.size - offset;
+      const requestedBytes = Math.min(length ?? MAX_MCP_DOWNLOAD_BYTES, remaining);
+      let data: Buffer = Buffer.alloc(0);
+      if (requestedBytes > 0) {
+        const stream = await this.filesService.getFileStreamFor(file, {
+          start: offset,
+          end: offset + requestedBytes - 1,
+        });
+        data = await collectExactBytes(stream, requestedBytes);
+        if (data.length !== requestedBytes) {
+          throw new Error(
+            `STORAGE_READ_MISMATCH: expected ${requestedBytes} bytes but read ${data.length}`,
+          );
+        }
+      }
+
+      await audit('download_file', { file_id, offset, size: data.length });
+      const nextOffset = offset + data.length;
+      return text({
+        file_id: file.id,
+        filename: file.filename,
+        size: file.size,
+        mime_type: file.mimeType,
+        hash_sha256: file.hashSha256,
+        offset,
+        length: data.length,
+        next_offset: nextOffset,
+        complete: nextOffset >= file.size,
+        base64: data.toString('base64'),
       });
     });
 

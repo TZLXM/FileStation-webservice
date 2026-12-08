@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
+import { createHash } from 'crypto';
 import * as http from 'http';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
@@ -180,7 +181,7 @@ describe('MCP service (e2e)', () => {
     await request(app.getHttpServer()).delete('/api/v1/mcp').expect(404);
   });
 
-  it('requires a case-insensitive Bearer scheme and lists exactly eleven tools', async () => {
+  it('requires a case-insensitive Bearer scheme and lists exactly twelve tools', async () => {
     await request(app.getHttpServer()).post('/api/v1/mcp')
       .set('Authorization', readOnlyToken)
       .set('Accept', 'application/json, text/event-stream')
@@ -204,7 +205,7 @@ describe('MCP service (e2e)', () => {
       .send({ jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} }).expect(200);
     const names = decodeMcpResponse(response).result.tools.map((tool: { name: string }) => tool.name);
     expect(names).toEqual([
-      'server_info', 'list_files', 'list_folders', 'create_folder', 'upload_init',
+      'server_info', 'list_files', 'download_file', 'list_folders', 'create_folder', 'upload_init',
       'upload_part', 'complete_upload', 'delete_file', 'create_share', 'list_shares', 'revoke_share',
     ]);
   });
@@ -418,5 +419,118 @@ describe('MCP service (e2e)', () => {
     await request(app.getHttpServer()).post('/api/v1/auth/login')
       .send({ username: 'admin', password: 'x', extra: 'x'.repeat(120 * 1024) })
       .expect(413);
+  });
+
+  async function uploadFileThroughMcp(name: string, content: Buffer): Promise<string> {
+    const initResponse = await callTool(writeToken, 'upload_init', {
+      filename: name,
+      size: content.length,
+      chunk_size: 8 * 1024 * 1024,
+    }).expect(200);
+    const upload = JSON.parse(decodeMcpResponse(initResponse).result.content[0].text);
+    if (content.length > 0) {
+      await callTool(writeToken, 'upload_part', {
+        upload_id: upload.upload_id,
+        upload_token: upload.upload_token,
+        part_number: 0,
+        content_base64: content.toString('base64'),
+      }).expect(200);
+    }
+    const completeResponse = await callTool(writeToken, 'complete_upload', {
+      upload_id: upload.upload_id,
+      upload_token: upload.upload_token,
+    }).expect(200);
+    return JSON.parse(decodeMcpResponse(completeResponse).result.content[0].text).file_id;
+  }
+
+  function readDownloadPayload(response: any): any {
+    const payload = decodeMcpResponse(response);
+    expect(payload.result.isError).not.toBe(true);
+    return JSON.parse(payload.result.content[0].text);
+  }
+
+  it('returns the exact stored bytes from download_file with metadata and completion flag', async () => {
+    const content = Buffer.from('FileStation MCP download payload');
+    const fileId = await uploadFileThroughMcp('download-whole.txt', content);
+
+    const response = await callTool(readOnlyToken, 'download_file', { file_id: fileId }).expect(200);
+    const downloaded = readDownloadPayload(response);
+
+    expect(downloaded).toMatchObject({
+      file_id: fileId,
+      filename: 'download-whole.txt',
+      size: content.length,
+      offset: 0,
+      length: content.length,
+      next_offset: content.length,
+      complete: true,
+    });
+    expect(downloaded.hash_sha256).toBe(createHash('sha256').update(content).digest('hex'));
+    expect(Buffer.from(downloaded.base64, 'base64').equals(content)).toBe(true);
+  });
+
+  it('reads a file across successive offsets and clamps the final chunk to the file size', async () => {
+    const content = Buffer.from('0123456789');
+    const fileId = await uploadFileThroughMcp('download-chunks.bin', content);
+    const collected: Buffer[] = [];
+
+    for (const [offset, length, expectedBytes, complete] of [
+      [0, 4, 4, false],
+      [4, 4, 4, false],
+      [8, 4, 2, true],
+    ] as const) {
+      const response = await callTool(readOnlyToken, 'download_file', {
+        file_id: fileId,
+        offset,
+        length,
+      }).expect(200);
+      const downloaded = readDownloadPayload(response);
+      expect(downloaded).toMatchObject({
+        offset,
+        length: expectedBytes,
+        next_offset: offset + expectedBytes,
+        complete,
+      });
+      collected.push(Buffer.from(downloaded.base64, 'base64'));
+    }
+
+    expect(Buffer.concat(collected).equals(content)).toBe(true);
+  });
+
+  it('returns an empty complete payload for a zero-byte file', async () => {
+    const fileId = await uploadFileThroughMcp('download-empty.bin', Buffer.alloc(0));
+
+    const response = await callTool(readOnlyToken, 'download_file', { file_id: fileId }).expect(200);
+    const downloaded = readDownloadPayload(response);
+
+    expect(downloaded).toMatchObject({ size: 0, length: 0, next_offset: 0, complete: true, base64: '' });
+  });
+
+  it('enforces download_file scope and range checks before reading storage or auditing', async () => {
+    const content = Buffer.from('range-guard');
+    const fileId = await uploadFileThroughMcp('download-guard.txt', content);
+    const filesService = app.get(FilesService);
+    const getFileStreamFor = jest.spyOn(filesService, 'getFileStreamFor');
+    const auditRepository = app.get(DataSource).getRepository(AuditLog);
+    const beforeAudits = await auditRepository.count({ where: { action: 'mcp.tool_called', resourceId: 'download_file' } });
+
+    try {
+      const missingScope = await callTool(writeToken, 'download_file', { file_id: fileId }).expect(200);
+      expect(decodeMcpResponse(missingScope).result.content[0].text).toContain('MISSING_SCOPE');
+
+      const beyondEnd = await callTool(readOnlyToken, 'download_file', {
+        file_id: fileId,
+        offset: content.length + 1,
+      }).expect(200);
+      expect(decodeMcpResponse(beyondEnd).result.content[0].text).toContain('INVALID_RANGE');
+
+      const missingFile = await callTool(readOnlyToken, 'download_file', { file_id: 'missing-file' }).expect(200);
+      expect(decodeMcpResponse(missingFile).result.isError).toBe(true);
+
+      expect(getFileStreamFor).not.toHaveBeenCalled();
+      expect(await auditRepository.count({ where: { action: 'mcp.tool_called', resourceId: 'download_file' } })).toBe(beforeAudits);
+    } finally {
+      getFileStreamFor.mockRestore();
+    }
   });
 });
