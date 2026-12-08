@@ -3,9 +3,17 @@ import { useDropzone } from 'react-dropzone';
 import { ApiError, api, type UploadApiStatus } from '../lib/api';
 import { listPending, removePending, savePending, type PendingUpload } from '../lib/pending-uploads';
 import { Sha256ComputationError, sha256Hex } from '../lib/sha256';
-import type { UploadInitResponse, UploadStatus } from '@filestation/shared';
+import type { FolderNode, UploadInitResponse, UploadStatus } from '@filestation/shared';
 
 type ProbeState = 'checking' | 'ready' | 'error';
+
+/** 单次批量上传的文件上限，避免一次拖入过多文件把浏览器打满。 */
+const MAX_BATCH_FILES = 200;
+
+interface DirectoryInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  webkitdirectory?: string;
+  directory?: string;
+}
 
 interface ResumableUpload extends PendingUpload {
   received_parts: number[];
@@ -69,6 +77,26 @@ function throwIfAborted(signal: AbortSignal): void {
   }
 }
 
+/** 文件夹上传时取相对目录段（不含文件名），并过滤无法用作文件夹名的部分。 */
+export function relativeDirectorySegments(file: File): string[] {
+  const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
+  const segments = relativePath.split('/').filter((segment) => segment !== '');
+  if (segments.length <= 1) return [];
+  return segments
+    .slice(0, -1)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== '' && segment !== '.' && segment !== '..')
+    .map((segment) => segment.slice(0, 255));
+}
+
+function folderIndexFromTree(nodes: FolderNode[], index = new Map<string, string>()): Map<string, string> {
+  for (const node of nodes) {
+    index.set(`${node.parent_id ?? 'root'}/${node.name}`, node.id);
+    if (node.children && node.children.length > 0) folderIndexFromTree(node.children, index);
+  }
+  return index;
+}
+
 export default function FileUpload({ onUploadComplete, folderId }: {
   onUploadComplete: () => void;
   folderId: string | null;
@@ -87,6 +115,9 @@ export default function FileUpload({ onUploadComplete, folderId }: {
   const probeLifecycleRef = useRef(0);
   const resumeTargetRef = useRef<ResumableUpload | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const folderIndexRef = useRef<Map<string, string> | null>(null);
+  const [batch, setBatch] = useState<{ index: number; total: number } | null>(null);
 
   const createRequestController = useCallback(() => {
     const controller = new AbortController();
@@ -269,13 +300,15 @@ export default function FileUpload({ onUploadComplete, folderId }: {
     throwIfAborted(signal);
     forgetPending(entry.upload_id);
     setFeedback({ role: 'status', text: `${file.name} 上传完成。` });
-    onUploadComplete();
-  }, [forgetPending, onUploadComplete]);
+  }, [forgetPending]);
 
-  const handleDrop = useCallback(async (acceptedFiles: File[]) => {
-    const file = acceptedFiles[0];
-    if (!file || !beginOperation('upload')) return;
-    const controller = createRequestController();
+  /** 上传单个文件到指定虚拟文件夹；失败时写入反馈并返回 false，不抛出。 */
+  const uploadSingleFile = useCallback(async (
+    file: File,
+    targetFolderId: string | null,
+    controller: AbortController,
+  ): Promise<boolean> => {
+    const signal = controller.signal;
     setCurrentFilename(file.name);
     setProgress(0);
     let pending: PendingUpload | null = null;
@@ -284,8 +317,8 @@ export default function FileUpload({ onUploadComplete, folderId }: {
       const initResponse = await api.post<UploadInitResponse>('/uploads', {
         filename: file.name,
         size: file.size,
-        folder_id: folderId ?? undefined,
-      }, undefined, controller.signal);
+        folder_id: targetFolderId ?? undefined,
+      }, undefined, signal);
       const data = initResponse.data;
       if (!data || typeof data.upload_id !== 'string' || data.upload_id.trim().length === 0
         || typeof data.upload_token !== 'string' || data.upload_token.trim().length === 0
@@ -299,7 +332,7 @@ export default function FileUpload({ onUploadComplete, folderId }: {
         chunk_size: data.chunk_size,
         filename: file.name,
         size: file.size,
-        folder_id: folderId,
+        folder_id: targetFolderId,
         saved_at: Date.now(),
       };
       const persisted = savePending(pending);
@@ -311,9 +344,10 @@ export default function FileUpload({ onUploadComplete, folderId }: {
         total_parts: file.size === 0 ? 0 : Math.ceil(file.size / pending.chunk_size),
         probe_state: 'ready',
       });
-      await uploadChunks(file, pending, [], controller.signal);
+      await uploadChunks(file, pending, [], signal);
+      return true;
     } catch (error) {
-      if (isAbortError(error, controller.signal)) return;
+      if (isAbortError(error, signal)) return false;
       const saved = pending !== null && pendingSavedRef.current.get(pending.upload_id) === true;
       setFeedback({
         role: 'alert',
@@ -323,11 +357,115 @@ export default function FileUpload({ onUploadComplete, folderId }: {
           ? saved ? '上传中断，续传状态已保留，可稍后继续。' : '上传中断且无法保存续传状态；请保持当前页面并稍后重试。'
           : '无法启动上传，请重试。',
       });
+      return false;
+    }
+  }, [upsertResumable, uploadChunks]);
+
+  const finishBatch = useCallback((succeeded: number, total: number) => {
+    if (total <= 1) return;
+    setFeedback({
+      role: succeeded === total ? 'status' : 'alert',
+      text: succeeded === total
+        ? `${succeeded} 个文件上传完成。`
+        : `已上传 ${succeeded}/${total} 个文件，其余文件失败，可重试或查看续传列表。`,
+    });
+  }, []);
+
+  const handleDrop = useCallback(async (acceptedFiles: File[]) => {
+    const files = acceptedFiles.slice(0, MAX_BATCH_FILES);
+    if (files.length === 0 || !beginOperation('upload')) return;
+    const controller = createRequestController();
+    let succeeded = 0;
+
+    try {
+      for (let index = 0; index < files.length; index += 1) {
+        if (controller.signal.aborted) break;
+        setBatch({ index: index + 1, total: files.length });
+        if (await uploadSingleFile(files[index], folderId, controller)) succeeded += 1;
+      }
+      if (succeeded > 0) onUploadComplete();
+      finishBatch(succeeded, files.length);
     } finally {
+      setBatch(null);
       releaseRequestController(controller);
       finishOperation();
     }
-  }, [beginOperation, createRequestController, finishOperation, folderId, releaseRequestController, upsertResumable, uploadChunks]);
+  }, [
+    beginOperation, createRequestController, finishBatch, finishOperation, folderId,
+    onUploadComplete, releaseRequestController, uploadSingleFile,
+  ]);
+
+  /** 建立文件夹上传所需的目录链，复用已有同名文件夹。 */
+  const ensureFolderChain = useCallback(async (
+    segments: string[],
+    controller: AbortController,
+  ): Promise<string | null> => {
+    if (segments.length === 0) return folderId;
+    if (!folderIndexRef.current) {
+      const response = await api.get<FolderNode[]>('/folders/tree', undefined, controller.signal);
+      folderIndexRef.current = folderIndexFromTree(response.data ?? []);
+    }
+    const index = folderIndexRef.current;
+    let parentId = folderId;
+    for (const segment of segments) {
+      const key = `${parentId ?? 'root'}/${segment}`;
+      const existing = index.get(key);
+      if (existing) {
+        parentId = existing;
+        continue;
+      }
+      const created = await api.post<{ id: string }>(
+        '/folders',
+        { name: segment, parent_id: parentId ?? undefined },
+        undefined,
+        controller.signal,
+      );
+      const createdId = created.data?.id;
+      if (typeof createdId !== 'string' || createdId === '') {
+        throw new Error('Invalid folder creation response');
+      }
+      index.set(key, createdId);
+      parentId = createdId;
+    }
+    return parentId;
+  }, [folderId]);
+
+  const handleFolderPicked = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const files = Array.from(input.files ?? []).slice(0, MAX_BATCH_FILES);
+    input.value = '';
+    if (files.length === 0 || !beginOperation('upload')) return;
+    const controller = createRequestController();
+    folderIndexRef.current = null;
+    let succeeded = 0;
+
+    try {
+      for (let index = 0; index < files.length; index += 1) {
+        if (controller.signal.aborted) break;
+        const file = files[index];
+        setBatch({ index: index + 1, total: files.length });
+        try {
+          const targetFolderId = await ensureFolderChain(relativeDirectorySegments(file), controller);
+          if (await uploadSingleFile(file, targetFolderId, controller)) succeeded += 1;
+        } catch (error) {
+          if (isAbortError(error, controller.signal)) break;
+          setFeedback({
+            role: 'alert',
+            text: `无法为「${file.name}」创建目标文件夹，请检查文件夹名称后重试。`,
+          });
+        }
+      }
+      if (succeeded > 0) onUploadComplete();
+      finishBatch(succeeded, files.length);
+    } finally {
+      setBatch(null);
+      releaseRequestController(controller);
+      finishOperation();
+    }
+  }, [
+    beginOperation, createRequestController, ensureFolderChain, finishBatch,
+    finishOperation, onUploadComplete, releaseRequestController, uploadSingleFile,
+  ]);
 
   const retryProbe = useCallback((entry: ResumableUpload) => {
     if (operationRef.current) return;
@@ -380,6 +518,7 @@ export default function FileUpload({ onUploadComplete, folderId }: {
         ? { ...item, ...resumedEntry, received_parts: receivedParts, total_parts: totalParts, probe_state: 'ready', probe_error: undefined }
         : item));
       await uploadChunks(file, resumedEntry, receivedParts, controller.signal);
+      onUploadComplete();
     } catch (error) {
       if (isAbortError(error, controller.signal)) return;
       if (isConfirmedTerminalError(error)) {
@@ -402,7 +541,7 @@ export default function FileUpload({ onUploadComplete, folderId }: {
       releaseRequestController(controller);
       finishOperation();
     }
-  }, [beginOperation, createRequestController, finishOperation, forgetPending, releaseRequestController, uploadChunks]);
+  }, [beginOperation, createRequestController, finishOperation, forgetPending, onUploadComplete, releaseRequestController, uploadChunks]);
 
   const handleDiscard = useCallback(async (entry: ResumableUpload) => {
     if (!beginOperation('discard')) return;
@@ -432,6 +571,7 @@ export default function FileUpload({ onUploadComplete, folderId }: {
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop: handleDrop,
     disabled: busyOperation !== null,
+    multiple: true,
   });
   const operationInProgress = busyOperation !== null;
 
@@ -522,16 +662,45 @@ export default function FileUpload({ onUploadComplete, folderId }: {
         <input {...getInputProps({ 'aria-label': '选择上传文件' })} />
         {busyOperation === 'upload' ? (
           <div aria-live="polite">
+            {batch && batch.total > 1 && (
+              <div className="mb-1 text-xs text-gray-600">第 {batch.index}/{batch.total} 个文件</div>
+            )}
             <div className="mb-2 break-all text-base sm:text-lg">正在上传 {currentFilename}… {progress}%</div>
             <progress className="h-2 w-full accent-blue-600" max={100} value={progress} aria-label={`${currentFilename} 上传进度`} />
           </div>
         ) : (
           <div>
             <p className="text-base sm:text-lg">{isDragActive ? '将文件放到此处' : '拖拽文件到此处，或点击选择文件'}</p>
-            <p className="mt-2 text-sm text-gray-500">支持大文件分块上传</p>
+            <p className="mt-2 text-sm text-gray-500">支持多选批量上传和大文件分块上传</p>
+            <button
+              type="button"
+              className="mt-3 min-h-10 rounded border border-blue-600 px-4 text-sm font-medium text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={(event) => {
+                // 阻止冒泡，避免同时触发拖拽区域的选文件对话框。
+                event.stopPropagation();
+                folderInputRef.current?.click();
+              }}
+              disabled={operationInProgress}
+            >
+              选择文件夹上传
+            </button>
+            <p className="mt-2 text-xs text-gray-500">文件夹会按原有层级创建虚拟文件夹，已存在的同名文件夹会被复用。</p>
           </div>
         )}
       </div>
+
+      <input
+        ref={folderInputRef}
+        type="file"
+        aria-label="选择上传文件夹"
+        hidden
+        aria-hidden="true"
+        tabIndex={-1}
+        {...({ webkitdirectory: '', directory: '' } as DirectoryInputProps)}
+        multiple
+        onChange={(event) => { void handleFolderPicked(event); }}
+        disabled={operationInProgress}
+      />
 
       <input
         ref={fileInputRef}

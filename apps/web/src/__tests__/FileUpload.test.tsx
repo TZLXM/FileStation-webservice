@@ -631,4 +631,77 @@ describe('FileUpload resume UI', () => {
     fireEvent.click(continueButton);
     expect(openPicker).toHaveBeenCalledTimes(1);
   });
+
+  it('uploads every file of a multi-file selection in order and refreshes once', async () => {
+    mockCryptoDigest();
+    const onUploadComplete = vi.fn();
+    let uploadIndex = 0;
+    mockedApi.post.mockImplementation(async (path: string) => {
+      if (path === '/uploads') {
+        uploadIndex += 1;
+        return { data: {
+          upload_id: `batch-${uploadIndex}`,
+          upload_token: `batch-token-${uploadIndex}`,
+          chunk_size: 4,
+        } } as never;
+      }
+      return { data: { file_id: 'file-1' } } as never;
+    });
+    const { container } = render(<FileUpload onUploadComplete={onUploadComplete} folderId="folder-1" />);
+
+    fireEvent.change(fileInput(container), {
+      target: { files: [makeFile('one.bin', 4), makeFile('two.bin', 4)] },
+    });
+
+    await waitFor(() => expect(onUploadComplete).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('status')).toHaveTextContent('2 个文件上传完成。');
+    const initCalls = mockedApi.post.mock.calls.filter(([path]) => path === '/uploads');
+    expect(initCalls.map(([, body]) => (body as { filename: string }).filename)).toEqual(['one.bin', 'two.bin']);
+    expect(mockedApi.post).toHaveBeenCalledWith(
+      '/uploads/batch-2/complete', {}, { 'X-Upload-Token': 'batch-token-2' }, expect.any(AbortSignal),
+    );
+  });
+
+  it('creates the missing folder chain for a folder upload and reuses existing folders', async () => {
+    mockCryptoDigest();
+    const onUploadComplete = vi.fn();
+    mockedApi.get.mockResolvedValue({ data: [
+      { id: 'existing-photos', name: 'Photos', parent_id: null, children: [] },
+    ] } as never);
+    let uploadIndex = 0;
+    mockedApi.post.mockImplementation(async (path: string, body?: unknown) => {
+      if (path === '/folders') {
+        return { data: { id: `created-${(body as { name: string }).name}` } } as never;
+      }
+      if (path === '/uploads') {
+        uploadIndex += 1;
+        return { data: {
+          upload_id: `folder-upload-${uploadIndex}`,
+          upload_token: `folder-token-${uploadIndex}`,
+          chunk_size: 4,
+        } } as never;
+      }
+      return { data: { file_id: 'file-1' } } as never;
+    });
+    const nested = makeFile('nested.jpg', 4);
+    Object.defineProperty(nested, 'webkitRelativePath', { value: 'Photos/2020/nested.jpg' });
+    const rootFile = makeFile('top.jpg', 4);
+    Object.defineProperty(rootFile, 'webkitRelativePath', { value: 'Photos/top.jpg' });
+    const { container } = render(<FileUpload onUploadComplete={onUploadComplete} folderId={null} />);
+
+    const folderInput = container.querySelector('input[aria-label="选择上传文件夹"]');
+    if (!(folderInput instanceof HTMLInputElement)) throw new Error('Expected folder input');
+    fireEvent.change(folderInput, { target: { files: [rootFile, nested] } });
+
+    await waitFor(() => expect(onUploadComplete).toHaveBeenCalledTimes(1));
+    expect(mockedApi.post).toHaveBeenCalledWith(
+      '/folders', { name: '2020', parent_id: 'existing-photos' }, undefined, expect.any(AbortSignal),
+    );
+    const uploadCalls = mockedApi.post.mock.calls.filter(([path]) => path === '/uploads');
+    expect(uploadCalls.map(([, body]) => (body as { folder_id: string }).folder_id))
+      .toEqual(['existing-photos', 'created-2020']);
+    // 已存在的 Photos 被复用，只有缺失的 2020 需要创建。
+    const folderCreates = mockedApi.post.mock.calls.filter(([path]) => path === '/folders');
+    expect(folderCreates.map(([, body]) => (body as { name: string }).name)).toEqual(['2020']);
+  });
 });
