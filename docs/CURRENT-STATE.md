@@ -1,5 +1,13 @@
 # Current State
 
+## 2026-12-08 审计 IP、存储占用显示与后续工作记录
+
+- **客户端 IP**：应用此前从不采信 `X-Forwarded-For`，`req.ip` 恒为直连对端地址，反向代理后面的审计、登录锁定与 Token 记录全部落到代理地址（审计再按 /24 匿名化成 `127.0.0.0`）。现在在 `setupFullApplication` 设置 Express `trust proxy`，取值由新环境变量 `FILESTATION_TRUST_PROXY` 控制：默认 `loopback` 只信任本机代理，`loopback,10.0.0.0/8` 可追加网段，`false` 完全关闭，`true` 无条件信任（客户端可伪造，文档已标注风险）。
+- **隧道层限制**：当前入口是 SakuraFrp 的 TCP 隧道，Nginx 的 `$remote_addr` 本身就是隧道客户端（`127.0.0.1`），因此后端即使正确读取转发头也只能得到代理地址。要让真实 IP 抵达应用，需要在隧道层保留来源：把隧道改成 HTTP(S) 类型由 frps 注入该头，或启用 FRP `transport.proxyProtocolVersion = "v2"` 并在 Nginx 侧用 `listen ... proxy_protocol` 配合 `real_ip_header proxy_protocol`。两者都会影响现有入口，`deploy/README.md` 记录约束，未擅自修改用户隧道配置。
+- **存储占用**：`GET /api/v1/settings` 的 `storage` 段新增只读派生字段 `used_bytes`、`file_count`，按 `status != 'deleted'` 的文件汇总 `SUM(size)` 与 `COUNT(*)`；设置页显示「已用空间 / 上限」与占用进度条。写回时服务端与前端都会剔除这两个派生字段（与 `path` 同样处理），不会持久化。
+- **Future Work**：新增「文件与文件夹的批量操作」条目，写明批量删除/移动/延期/分享需要的部分成功语义、单次条数上限与审计要求，并与「文件夹级联删除」互相引用。两者本次都不实施。
+- **验证**：lint 0/0；typecheck 通过；build 通过（dist-root 与 dist-fs）；server unit 60 suites / 382 passed / 20 todo；server E2E 18 suites / 144 passed；Web no-cache 25 files / 270 passed；`git diff --check` 通过。
+
 ## 2026-12-08 用户报告的三项问题修复
 
 - **子路径部署的分享链接**：分享地址原先只由前端按 `import.meta.env.BASE_URL` 拼接，根路径产物部署在 `/fs/` 后面时分享链接会丢掉 `/fs`。现由服务端生成 `share_url_absolute`：优先取「设置 → 站点设置 → 对外访问地址」（新字段 `site.public_base_url`），其次按 `X-Forwarded-Prefix`、`X-Forwarded-Proto`、`X-Forwarded-Host`/`Host` 自动识别，最后回退到请求自身。设置值必须是 http(s) 绝对地址，拒绝内嵌凭据、查询串、片段、反斜杠、父目录段和重复斜杠；校验在写入时完成，历史损坏值读取时回退自动识别而不让分享功能整体失败。`POST /shares` 与 `GET /shares?file_id=` 都返回该字段，Web 优先使用它，旧版服务端不返回时仍回退到原拼接逻辑；MCP 的 `share_url_absolute` 使用同一解析。`deploy/nginx/filestation.conf` 的 `/fs/api/` 示例补充 `proxy_set_header X-Forwarded-Prefix /fs;`。
