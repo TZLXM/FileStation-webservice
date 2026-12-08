@@ -10,6 +10,8 @@ export interface SiteSettings {
   name: string;
   icon: string | null;
   theme_color: string;
+  /** 对外分享链接使用的公网基址；空字符串表示按请求头自动识别。 */
+  public_base_url: string;
 }
 
 export interface SecuritySettings {
@@ -65,11 +67,13 @@ export class SettingsService {
   }
 
   async getSiteSettings(): Promise<SiteSettings> {
-    return this.get<SiteSettings>('site', {
-      name: 'FileStation',
-      icon: null,
-      theme_color: '#3b82f6',
-    });
+    const stored = await this.get<Partial<SiteSettings>>('site', {});
+    return {
+      name: stored.name ?? 'FileStation',
+      icon: stored.icon ?? null,
+      theme_color: stored.theme_color ?? '#3b82f6',
+      public_base_url: stored.public_base_url ?? '',
+    };
   }
 
   async getSecuritySettings(): Promise<SecuritySettings> {

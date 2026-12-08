@@ -95,6 +95,13 @@ Managed 安装的 Nginx `root` 必须指向
 canonical `/api/v1/...` 路径。根路径与 `/fs/` 初始化端点都保留仅允许回环
 地址的 `allow/deny`。该配置不增加 CORS 或 trust-proxy 设置。
 
+后端生成分享链接时需要知道对外基址。`location /fs/api/` 应转发
+`proxy_set_header X-Forwarded-Prefix /fs;`，后端据此生成
+`https://<host>/fs/s/<id>`。没有转发该请求头、或前端不是用 `/fs/` 产物构建时，
+在「设置 → 站点设置 → 对外访问地址」填写完整基址（例如
+`https://tools.tzlxm.top/fs`）；留空表示按 `X-Forwarded-Prefix`、域名和协议
+自动识别。配置值必须是 http(s) 绝对地址，且拒绝凭据、查询串、父目录段和重复斜杠。
+
 刷新 Cookie 的调用未显式设置 `Path`，Express `res.cookie` 默认设置 `Path=/`，同时覆盖根路径和
 `/fs/`。若响应未包含 `Path` 属性，浏览器会按请求路径计算默认路径，并非始终为 `/`；不要为子路径另设不兼容的 Cookie Path。
 

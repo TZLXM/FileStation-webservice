@@ -6,6 +6,7 @@ import { UpdateSettingsDto } from './dto/update-settings.dto';
 import { ApiResponse } from '@filestation/shared';
 import { Request } from 'express';
 import { AuditAction, AuditService } from '../audit/audit.service';
+import { normalizePublicBaseUrl } from '../common/http/public-base-url';
 
 /** 剔除 undefined 字段（ES2022 useDefineForClassFields 下 DTO 类字段会成为值为 undefined 的自有属性，
  *  直接 spread 会用 undefined 覆盖已有值 —— 必须先清洗再合并） */
@@ -50,6 +51,10 @@ export class SettingsController {
     // 合并更新：读取后合并（经 omitUndefined 清洗），非覆盖
     if (body.site) {
       const updates = omitUndefined(body.site);
+      if (updates.public_base_url !== undefined) {
+        // 规范化失败会抛 400，避免把无法用于分享链接的值写进设置。
+        updates.public_base_url = normalizePublicBaseUrl(updates.public_base_url) ?? '';
+      }
       if (Object.keys(updates).length > 0) {
         const current = await this.settingsService.getSiteSettings();
         const changed = hasChangedKeys(current, updates);

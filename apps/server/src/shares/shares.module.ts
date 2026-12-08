@@ -12,6 +12,7 @@ import { File } from '../files/entities/file.entity';
 import { SecurityModule } from '../security/security.module';
 import { FilesModule } from '../files/files.module';
 import { AuditModule } from '../audit/audit.module';
+import { SettingsModule } from '../settings/settings.module';
 import { SqliteImmediateTransactionModule } from '../common/database/sqlite-immediate-transaction.module';
 
 @Module({
@@ -20,6 +21,7 @@ import { SqliteImmediateTransactionModule } from '../common/database/sqlite-imme
     SecurityModule,
     FilesModule, // StorageService
     AuditModule,
+    SettingsModule,
     SqliteImmediateTransactionModule,
   ],
   controllers: [SharesController, DownloadsController],

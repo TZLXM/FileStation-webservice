@@ -8,7 +8,7 @@ import RecoverySection from './settings/RecoverySection';
 import UpdateSection from './settings/UpdateSection';
 
 interface Settings {
-  site: { name: string; icon: string | null; theme_color: string };
+  site: { name: string; icon: string | null; theme_color: string; public_base_url: string };
   security: { totp_required: boolean; totp_active: boolean; max_login_attempts: number; lockout_minutes: number };
   transfer: { default_chunk_size: number; global_upload_limit_bps: number | null; global_download_limit_bps: number | null };
   storage: { path: string; max_size_gb: number; cleanup_grace_hours: number; default_expire_hours: number };
@@ -31,7 +31,8 @@ export default function SettingsPage() {
   const loadSettings = async () => {
     try {
       const response = await api.get<Settings>('/settings');
-      setSettings(response.data!);
+      const data = response.data!;
+      setSettings({ ...data, site: { ...data.site, public_base_url: data.site.public_base_url ?? '' } });
     } catch (err) {
       console.error('Failed to load settings:', err);
     } finally {
@@ -134,6 +135,22 @@ export default function SettingsPage() {
                   onChange={(e) => setSettings({ ...settings, site: { ...settings.site, name: e.target.value } })}
                   className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md"
                 />
+              </div>
+              <div>
+                <label htmlFor="public-base-url" className="block text-sm font-medium text-gray-700">
+                  对外访问地址
+                </label>
+                <input
+                  id="public-base-url"
+                  type="url"
+                  value={settings.site.public_base_url}
+                  onChange={(e) => setSettings({ ...settings, site: { ...settings.site, public_base_url: e.target.value } })}
+                  placeholder="https://files.example.com/fs"
+                  className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  用于生成分享链接。留空时按请求的 X-Forwarded-Prefix、域名和协议自动识别；子路径部署且反向代理未转发前缀时，在这里填写完整地址，例如 https://files.example.com/fs。
+                </p>
               </div>
             </div>
           </div>

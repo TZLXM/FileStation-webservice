@@ -3,16 +3,30 @@ import { SharesController } from './shares.controller';
 describe('SharesController audit events', () => {
   const sharesService = { createShare: jest.fn(), revokeShare: jest.fn() };
   const auditService = { record: jest.fn().mockResolvedValue(undefined) };
+  const settingsService = { getSiteSettings: jest.fn() };
   let controller: SharesController;
   const req = {
     user: { id: 'admin-1' },
     ip: '192.0.2.44',
-    headers: { 'user-agent': 'Audit test agent' },
+    protocol: 'http',
+    headers: { 'user-agent': 'Audit test agent', host: 'files.example.com' },
   } as any;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    controller = new SharesController(sharesService as any, {} as any, {} as any, auditService as any);
+    settingsService.getSiteSettings.mockResolvedValue({
+      name: 'FileStation',
+      icon: null,
+      theme_color: '#3b82f6',
+      public_base_url: 'https://files.example.com/fs',
+    });
+    controller = new SharesController(
+      sharesService as any,
+      {} as any,
+      {} as any,
+      auditService as any,
+      settingsService as any,
+    );
   });
 
   it('returns the share URL and audits protection metadata without the password', async () => {
@@ -27,7 +41,11 @@ describe('SharesController audit events', () => {
 
     expect(result).toMatchObject({
       code: 'OK',
-      data: { share_id: 'share-1', share_url: '/s/share-1' },
+      data: {
+        share_id: 'share-1',
+        share_url: '/s/share-1',
+        share_url_absolute: 'https://files.example.com/fs/s/share-1',
+      },
     });
     expect(auditService.record).toHaveBeenCalledWith({
       accountId: 'admin-1',

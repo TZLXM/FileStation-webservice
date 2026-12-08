@@ -11,6 +11,10 @@ export class SiteSettingsDto {
 
   @IsOptional() @IsString() @Length(4, 32)
   theme_color?: string;
+
+  // 空字符串 = 自动识别；非空必须是 http(s) 基址，具体格式由服务层校验。
+  @IsOptional() @IsString() @Length(0, 512)
+  public_base_url?: string;
 }
 
 export class SecuritySettingsDto {

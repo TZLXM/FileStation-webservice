@@ -9,6 +9,7 @@ import { SharesService } from '../shares/shares.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
 import { ShareProtection, ShareType } from '../shares/entities/share.entity';
+import { sharePath } from '../common/http/public-base-url';
 
 const MAX_MCP_PART_BYTES = 8 * 1024 * 1024;
 const MAX_MCP_DOWNLOAD_BYTES = 8 * 1024 * 1024;
@@ -338,8 +339,8 @@ export class McpService {
       await audit('create_share', { share_id: share.id, protection });
       return text({
         share_id: share.id,
-        share_url: `/s/${share.id}`,
-        share_url_absolute: `${baseUrl}/s/${share.id}`,
+        share_url: sharePath(share.id),
+        share_url_absolute: `${baseUrl}${sharePath(share.id)}`,
       });
     });
 
@@ -353,8 +354,8 @@ export class McpService {
         : await this.sharesService.findAll();
       return text(shares.map((share) => ({
         share_id: share.id,
-        share_url: `/s/${share.id}`,
-        share_url_absolute: `${baseUrl}/s/${share.id}`,
+        share_url: sharePath(share.id),
+        share_url_absolute: `${baseUrl}${sharePath(share.id)}`,
         file_id: share.fileId,
         protection: share.protection,
         status: share.status,

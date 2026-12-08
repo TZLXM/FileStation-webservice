@@ -18,6 +18,7 @@ import { API_TOKEN_SCOPES, ApiTokenScope } from '@filestation/shared';
 import { ApiTokensService } from '../api-tokens/api-tokens.service';
 import { SettingsService } from '../settings/settings.service';
 import { McpPrincipal, McpService } from './mcp.service';
+import { resolvePublicBaseUrl } from '../common/http/public-base-url';
 
 const mcpJsonParser = json({ limit: '16mb' });
 const REQUEST_DRAIN_GRACE_MS = 500;
@@ -129,8 +130,9 @@ export class McpController {
 
     const parsedBody = await parseMcpJsonBody(req, res);
 
-    // These values only form a display convenience URL; proxy headers are not trusted.
-    const baseUrl = `${req.protocol}://${req.get('host') ?? ''}`;
+    // 分享链接基址：设置项优先，其次 X-Forwarded-*；代理头本身不可信，仅用于展示用 URL。
+    const site = await this.settingsService.getSiteSettings();
+    const baseUrl = resolvePublicBaseUrl(req, site.public_base_url);
     const server = this.mcpService.buildServer(principal, baseUrl);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     try {

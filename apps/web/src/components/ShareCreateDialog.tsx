@@ -35,8 +35,9 @@ export default function ShareCreateDialog({ fileId, filename, onClose }: ShareCr
         body.expires_at = new Date(Date.now() + parseInt(expiresInHours, 10) * 3600_000).toISOString();
       }
 
-      const response = await api.post<{ share_id: string; share_url: string }>('/shares', body);
-      setShareUrl(absoluteAppUrl(response.data!.share_url));
+      const response = await api.post<{ share_id: string; share_url: string; share_url_absolute?: string }>('/shares', body);
+      const data = response.data!;
+      setShareUrl(data.share_url_absolute ?? absoluteAppUrl(data.share_url));
     } catch (err: any) {
       setError(err.message || '创建分享失败');
     } finally {

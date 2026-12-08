@@ -11,6 +11,8 @@ import { ApiResponse, ShareInfo } from '@filestation/shared';
 import { writeDownloadHeaders } from '../common/http/download-response';
 import { RequireScopes } from '../security/decorators/require-scopes.decorator';
 import { AuditAction, AuditService } from '../audit/audit.service';
+import { SettingsService } from '../settings/settings.service';
+import { absoluteShareUrl, sharePath } from '../common/http/public-base-url';
 
 @Controller('shares')
 export class SharesController {
@@ -19,12 +21,13 @@ export class SharesController {
     private downloadService: DownloadService,
     private downloadTicketService: DownloadTicketService, // v1.6 修正：v1.5 调用它但未注入（编译错误）
     private auditService: AuditService,
+    private settingsService: SettingsService,
   ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard)
   @RequireScopes('shares:write')
-  async create(@Body() body: CreateShareDto, @Req() req: Request): Promise<ApiResponse<{ share_id: string; share_url: string }>> {
+  async create(@Body() body: CreateShareDto, @Req() req: Request): Promise<ApiResponse<{ share_id: string; share_url: string; share_url_absolute: string }>> {
     const share = await this.sharesService.createShare(
       body.file_id,
       ShareType.PAGE,
@@ -43,21 +46,35 @@ export class SharesController {
       ip: req.ip,
       userAgent: req.headers['user-agent'],
     });
-    return { code: 'OK', message: 'Share created', data: { share_id: share.id, share_url: `/s/${share.id}` }, request_id: crypto.randomUUID() };
+    const site = await this.settingsService.getSiteSettings();
+    return {
+      code: 'OK',
+      message: 'Share created',
+      data: {
+        share_id: share.id,
+        share_url: sharePath(share.id),
+        share_url_absolute: absoluteShareUrl(req, share.id, site.public_base_url),
+      },
+      request_id: crypto.randomUUID(),
+    };
   }
 
   @Get()
   @UseGuards(JwtAuthGuard)
   @RequireScopes('shares:read')
-  async listByFile(@Query('file_id') fileId: string): Promise<ApiResponse<any[]>> {
+  async listByFile(@Query('file_id') fileId: string, @Req() req: Request): Promise<ApiResponse<any[]>> {
     if (!fileId) throw new BadRequestException('file_id is required');
-    const shares = await this.sharesService.findByFile(fileId);
+    const [shares, site] = await Promise.all([
+      this.sharesService.findByFile(fileId),
+      this.settingsService.getSiteSettings(),
+    ]);
     return {
       code: 'OK',
       message: 'Shares retrieved',
       data: shares.map((s) => ({
         id: s.id,
-        share_url: `/s/${s.id}`,
+        share_url: sharePath(s.id),
+        share_url_absolute: absoluteShareUrl(req, s.id, site.public_base_url),
         protection: s.protection,
         status: s.status,
         max_downloads: s.maxDownloads,
