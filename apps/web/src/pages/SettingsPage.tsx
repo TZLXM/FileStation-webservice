@@ -7,11 +7,28 @@ import TotpSection from './settings/TotpSection';
 import RecoverySection from './settings/RecoverySection';
 import UpdateSection from './settings/UpdateSection';
 
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / 1024 ** exponent;
+  const digits = exponent === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[exponent]}`;
+}
+
 interface Settings {
   site: { name: string; icon: string | null; theme_color: string; public_base_url: string };
   security: { totp_required: boolean; totp_active: boolean; max_login_attempts: number; lockout_minutes: number };
   transfer: { default_chunk_size: number; global_upload_limit_bps: number | null; global_download_limit_bps: number | null };
-  storage: { path: string; max_size_gb: number; cleanup_grace_hours: number; default_expire_hours: number };
+  storage: {
+    path: string;
+    max_size_gb: number;
+    cleanup_grace_hours: number;
+    default_expire_hours: number;
+    /** 只读派生值：按未删除文件统计。旧服务端不返回时缺省按 0 处理。 */
+    used_bytes?: number;
+    file_count?: number;
+  };
   agent: { mcp_enabled: boolean; mcp_max_upload_mb: number };
 }
 
@@ -32,7 +49,11 @@ export default function SettingsPage() {
     try {
       const response = await api.get<Settings>('/settings');
       const data = response.data!;
-      setSettings({ ...data, site: { ...data.site, public_base_url: data.site.public_base_url ?? '' } });
+      setSettings({
+        ...data,
+        site: { ...data.site, public_base_url: data.site.public_base_url ?? '' },
+        storage: { ...data.storage, used_bytes: data.storage.used_bytes ?? 0, file_count: data.storage.file_count ?? 0 },
+      });
     } catch (err) {
       console.error('Failed to load settings:', err);
     } finally {
@@ -84,8 +105,8 @@ export default function SettingsPage() {
     setSaveError('');
     setSaveNotice('');
     try {
-      // v1.6：PUT 前剔除 storage.path（只读字段，后端 DTO 拒绝带 path 的请求）
-      const { path: _ignored, ...storagePayload } = settings.storage;
+      // v1.6：PUT 前剔除 storage 的只读字段（后端 DTO 会拒绝 path / used_bytes / file_count）
+      const { path: _ignored, used_bytes: _usedBytes, file_count: _fileCount, ...storagePayload } = settings.storage;
       const { totp_active: _derived, ...securityPayload } = settings.security;
       await api.put('/settings', {
         site: settings.site,
@@ -220,6 +241,21 @@ export default function SettingsPage() {
                   readOnly
                   disabled
                   className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-gray-500"
+                />
+              </div>
+              <div>
+                <span className="block text-sm font-medium text-gray-700">已用空间</span>
+                <p className="mt-1 text-sm text-gray-900" data-testid="storage-usage">
+                  {formatBytes(settings.storage.used_bytes ?? 0)} / {settings.storage.max_size_gb} GB
+                  <span className="text-gray-500">（{settings.storage.file_count ?? 0} 个文件）</span>
+                </p>
+                <progress
+                  className="mt-2 h-2 w-full accent-blue-600"
+                  max={100}
+                  value={Math.min(100, Math.round(
+                    ((settings.storage.used_bytes ?? 0) / (Math.max(1, settings.storage.max_size_gb) * 1024 ** 3)) * 100,
+                  ))}
+                  aria-label="存储空间占用"
                 />
               </div>
               <div>

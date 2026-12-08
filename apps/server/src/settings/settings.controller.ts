@@ -87,8 +87,14 @@ export class SettingsController {
       if (Object.keys(updates).length > 0) {
         const current = await this.settingsService.getStorageSettings();
         const changed = hasChangedKeys(current, updates);
-        // body.storage 已不含 path（DTO 拒绝）；合并后 path 保持 ConfigService 实际值（不入库）
-        const { path: _actualPath, ...rest } = current;
+        // body.storage 已不含 path（DTO 拒绝）；合并后 path 保持 ConfigService 实际值（不入库），
+        // used_bytes/file_count 是按文件表算出的派生值，同样不写回。
+        const {
+          path: _actualPath,
+          used_bytes: _usedBytes,
+          file_count: _fileCount,
+          ...rest
+        } = current;
         await this.settingsService.set('storage', { ...rest, ...updates }, userId);
         if (changed) updatedSections.push('storage');
       }

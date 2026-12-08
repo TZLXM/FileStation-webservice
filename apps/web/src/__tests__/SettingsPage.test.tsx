@@ -602,4 +602,30 @@ describe('SettingsPage Phase 2 sections', () => {
     expect(screen.getByLabelText('当前密码')).toHaveValue('password-placeholder');
     expect(screen.getByLabelText('当前验证码')).toHaveValue('654321');
   });
+
+  it('shows derived storage usage and never sends it back on save', async () => {
+    mockedApi.get.mockImplementation(async (path: string) => {
+      if (path === '/settings') return { data: {
+        ...baseSettings,
+        storage: { ...baseSettings.storage, used_bytes: 1536, file_count: 3 },
+        agent: { mcp_enabled: false, mcp_max_upload_mb: 32 },
+      } } as never;
+      if (path === '/api-tokens') return { data: [] } as never;
+      return { data: [] } as never;
+    });
+    mockedApi.put.mockResolvedValue({ data: {} } as never);
+
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>);
+
+    const usage = await screen.findByTestId('storage-usage');
+    expect(usage).toHaveTextContent('1.50 KB');
+    expect(usage).toHaveTextContent('3 个文件');
+
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+    await waitFor(() => expect(mockedApi.put).toHaveBeenCalled());
+    const body = mockedApi.put.mock.calls[0][1] as { storage: Record<string, unknown> };
+    expect(body.storage).not.toHaveProperty('used_bytes');
+    expect(body.storage).not.toHaveProperty('file_count');
+    expect(body.storage).not.toHaveProperty('path');
+  });
 });

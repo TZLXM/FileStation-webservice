@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Setting } from './entities/setting.entity';
 import { Authenticator } from '../auth/entities/authenticator.entity';
 import { SqliteImmediateTransactionService } from '../common/database/sqlite-immediate-transaction.service';
+import { FileStatus } from '../files/entities/file.entity';
 
 export interface SiteSettings {
   name: string;
@@ -33,6 +34,9 @@ export interface StorageSettings {
   max_size_gb: number;
   cleanup_grace_hours: number;
   default_expire_hours: number;
+  /** 以下为只读派生值：按未删除的文件统计，不参与写回。 */
+  used_bytes: number;
+  file_count: number;
 }
 
 export interface AgentSettings {
@@ -49,6 +53,7 @@ export class SettingsService {
     @InjectRepository(Authenticator)
     private authenticatorsRepository: Repository<Authenticator>,
     private sqliteTransactions: SqliteImmediateTransactionService,
+    private dataSource: DataSource,
   ) {}
 
   async get<T>(key: string, defaultValue: T): Promise<T> {
@@ -118,17 +123,32 @@ export class SettingsService {
   }
 
   async getStorageSettings(): Promise<StorageSettings> {
-    const stored = await this.get<Omit<StorageSettings, 'path'>>('storage', {
+    const stored = await this.get<Omit<StorageSettings, 'path' | 'used_bytes' | 'file_count'>>('storage', {
       max_size_gb: 100,
       cleanup_grace_hours: 24,
       default_expire_hours: 24,
     });
+    const usage = await this.storageUsage();
     return {
       ...stored,
       // 负值归一（兼容旧库 -1 "永久" 语义 → 0）
       default_expire_hours: Math.max(0, stored.default_expire_hours),
       // path 只读展示：始终返回环境变量/配置的实际值，不读库、不可写
       path: this.configService.get<string>('app.storagePath') || './data/storage',
+      ...usage,
+    };
+  }
+
+  /** 未删除文件占用的逻辑空间；正在删除的文件仍占磁盘，一并计入。 */
+  private async storageUsage(): Promise<{ used_bytes: number; file_count: number }> {
+    const rows = await this.dataSource.query(
+      'SELECT COALESCE(SUM(size), 0) AS used_bytes, COUNT(*) AS file_count FROM files WHERE status != ?',
+      [FileStatus.DELETED],
+    );
+    const row = Array.isArray(rows) ? rows[0] : undefined;
+    return {
+      used_bytes: Number(row?.used_bytes ?? 0),
+      file_count: Number(row?.file_count ?? 0),
     };
   }
 

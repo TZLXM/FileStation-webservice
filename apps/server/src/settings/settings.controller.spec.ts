@@ -4,6 +4,7 @@ describe('SettingsController audit events', () => {
   const settingsService = {
     getSecuritySettings: jest.fn(),
     getTransferSettings: jest.fn(),
+    getStorageSettings: jest.fn(),
     setSecuritySettings: jest.fn(),
     set: jest.fn(),
   };
@@ -91,5 +92,29 @@ describe('SettingsController audit events', () => {
       lockout_minutes: 15,
     }, 'admin-1');
     expect(settingsService.set).not.toHaveBeenCalledWith('security', expect.objectContaining({ totp_active: expect.anything() }), 'admin-1');
+  });
+
+  it('drops derived storage fields before persisting', async () => {
+    settingsService.getStorageSettings.mockResolvedValue({
+      path: '/srv/filestation/storage',
+      max_size_gb: 100,
+      cleanup_grace_hours: 24,
+      default_expire_hours: 48,
+      used_bytes: 4096,
+      file_count: 3,
+    });
+    settingsService.set.mockResolvedValue(undefined);
+
+    await controller.update({ storage: { default_expire_hours: 72 } } as any, req);
+
+    expect(settingsService.set).toHaveBeenCalledWith('storage', {
+      max_size_gb: 100,
+      cleanup_grace_hours: 24,
+      default_expire_hours: 72,
+    }, 'admin-1');
+    const persisted = JSON.stringify(settingsService.set.mock.calls[0][1]);
+    expect(persisted).not.toContain('used_bytes');
+    expect(persisted).not.toContain('file_count');
+    expect(persisted).not.toContain('/srv/filestation/storage');
   });
 });

@@ -29,6 +29,7 @@ describe('SettingsService TOTP security settings', () => {
   const sqliteTransactions = {
     run: jest.fn(async (work: (db: typeof connection) => Promise<void>) => work(connection)),
   };
+  const dataSource = { query: jest.fn(async () => [{ used_bytes: 0, file_count: 0 }]) };
   let service: any;
 
   beforeEach(() => {
@@ -36,11 +37,13 @@ describe('SettingsService TOTP security settings', () => {
     settingsRepository.findOne.mockResolvedValue(null);
     settingsRepository.save.mockResolvedValue(undefined);
     authenticatorsRepository.count.mockResolvedValue(0);
+    configService.get.mockReturnValue('./data/storage');
     service = new (SettingsService as any)(
       settingsRepository as any,
       configService as any,
       authenticatorsRepository as any,
       sqliteTransactions as any,
+      dataSource as any,
     );
   });
 
@@ -100,6 +103,7 @@ describe('SettingsService TOTP security settings', () => {
       configService as any,
       authenticatorsRepository as any,
       sqliteTransactions as any,
+      dataSource as any,
     );
 
     await isolatedService.setSecuritySettings({ totp_required: true } as any, 'admin-1');
@@ -113,5 +117,30 @@ describe('SettingsService TOTP security settings', () => {
       expect.stringContaining('INSERT INTO settings'),
       expect.arrayContaining(['security']),
     );
+  });
+
+  it('reports storage usage from the files table while excluding deleted rows', async () => {
+    dataSource.query.mockResolvedValueOnce([{ used_bytes: 4096, file_count: 2 }]);
+
+    const storage = await service.getStorageSettings();
+
+    expect(storage).toMatchObject({
+      path: './data/storage',
+      used_bytes: 4096,
+      file_count: 2,
+    });
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('FROM files'),
+      ['deleted'],
+    );
+  });
+
+  it('falls back to zero usage when the aggregate returns no row', async () => {
+    dataSource.query.mockResolvedValueOnce([]);
+
+    await expect(service.getStorageSettings()).resolves.toMatchObject({
+      used_bytes: 0,
+      file_count: 0,
+    });
   });
 });
