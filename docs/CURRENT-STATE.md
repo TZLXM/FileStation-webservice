@@ -1,5 +1,16 @@
 # Current State
 
+## 2026-12-08 0.2.6 前置修复：MCP 下载、ESLint 门禁与根级测试
+
+- **MCP `download_file`（第 12 个工具）**：要求 `files:read`，按 `offset`/`length` 分片读取 active 文件，单次最多 8 MiB 原始字节，返回标准带填充 Base64、`next_offset` 与 `complete`；`offset` 超过文件大小返回 `INVALID_RANGE`，流字节数与请求不符返回 `STORAGE_READ_MISMATCH`，超长读取立即失败，不做无界内存分配。`mcp.tool_called` 审计只在成功读取后写入；缺 scope、越界和文件不存在都在读取存储前拒绝。E2E 覆盖整文件、三次跨 offset 分片与末段截断、零字节文件，以及缺 scope/越界/文件不存在时不触达存储且不留审计。工具清单断言由 11 个改为 12 个。
+- **ESLint 9 flat config**：新增仓库根 `eslint.config.mjs`，组合 `@eslint/js`、`typescript-eslint`、`eslint-plugin-react` 与 `eslint-plugin-react-hooks`；`.cjs` fixture 按 CommonJS 处理并关闭 require/unused/redeclare，测试文件允许 `require()`，`import x = require()` 通过 `allowAsImport` 放行。`npm run lint` 以 `--max-warnings=0` 运行，352 个文件 0 error / 0 warning；CI 的 `ci.yml` 与 `release.yml` 各新增一步 Lint。
+- **清理 49 处真实 lint 问题**：删除死导入与未使用变量，给空 `catch` 补原因注释，把 `publisher-archive.spec.ts` 与 `bootstrap-scripts.test.mjs` 中 `finally` 内的 throw 改为等价的 promise catch，为控制字符正则加显式豁免，修正 `FileUpload` 清理函数直接读取 ref 的问题；`folders.service.spec.ts` 中无人调用的 QueryRunner mock helper 一并删除。
+- **根 `npm test` 修复**：改用 `npm run test --workspaces --if-present`；`apps/web` 的 `test` 从 `vitest`（watch 模式）改为 `vitest run`，并新增 `test:watch` 保留交互用法。`packages/shared` 没有测试脚本不再导致非零退出。
+- **`current-link.spec.ts` 超时**：并行负载下该文件超出 Jest 默认 5 秒，显式设置 `jest.setTimeout(30_000)`，与 `update-lock.spec.ts` 一致；单独运行 6 passed / 1 skipped（POSIX 用例在 Windows 跳过）。
+- **文档**：`AGENTS.md` 的 7.1、7.3、11.3 改为 lint 可用、根 `npm test` 可用，并修正"仓库没有 CHANGELOG"的过时说法；README 同步 MCP 工具数与下载语义。
+- **验证**：lint 0/0（352 文件）；typecheck 通过；build 通过（dist-root 与 dist-fs）；server unit 57 suites / 346 passed / 20 todo；server E2E 18 suites / 144 passed；Web no-cache 23 files / 260 passed；update-core 6 suites / 92 passed / 2 skipped；release gate 108/108；release tools 67/67；`git diff --check` 通过。根 `npm test` 在本机单次运行被执行预算截断在 updater 阶段之后，截断前 server 57 个与 updater 21 个 suite 全部 PASS、无 FAIL，Web 与 update-core 用同一脚本语义单独验证通过。
+- 产品版本仍为 `0.2.5`，本轮未创建 0.2.6 的发布证据、release notes 或 tag。
+
 ## 2026-11-02 管理员 access JWT session 绑定安全修复
 
 - 独立审阅确认 High/P1：恢复码成功会撤销 `sessions` 行，但既有管理员 access JWT 未绑定 session，因此旧 JWT 在自身过期前仍可访问，并可能继续创建长期 API Token。

@@ -121,7 +121,7 @@ npm run lint
 1. 确认当前状态：`docs/CURRENT-STATE.md`
 2. 写或更新测试
 3. 实现最小改动
-4. 显式运行 server unit、server full E2E、Web Vitest（`--run --no-cache`）、`npm run typecheck`、`npm run build` 与 `git diff --check`；仓库根 `npm test` 因 `packages/shared` 没有 `test` script 会退出 1，不可误报为全套测试失败或通过
+4. 显式运行 server unit、server full E2E、Web Vitest（`--run --no-cache`）、`npm run typecheck`、`npm run build`、`npm run lint` 与 `git diff --check`；根 `npm test` 会跑 server/update-core/updater 的 Jest 与 Web Vitest，但不含 E2E，不能单独代表全套通过
 5. 更新 `docs/CURRENT-STATE.md`
 6. 按文档治理规则检查是否需要更新其他文档
 7. 提交
@@ -177,10 +177,11 @@ npx vitest run --no-cache
 cd ../..
 npm run typecheck
 npm run build
+npm run lint
 git diff --check
 ```
 
-`npm run lint` 当前需要 `eslint` 可执行文件，但 server/web 的已安装依赖中没有 ESLint，shared 也没有 lint script；应复核现状并准确报告“不可用”，不得声称 lint 通过。根 `npm test` 包含无 `test` script 的 shared workspace，会非零退出；用上面的 workspace 命令分别验证。
+`npm run lint` 使用仓库根 `eslint.config.mjs`（ESLint 9 flat config），以 `--max-warnings=0` 运行，当前全部通过；它不替代上面的测试与构建命令。根 `npm test` 使用 `npm run test --workspaces --if-present`，会依次运行 server、update-core、updater 的 Jest 与 Web 的 `vitest run`；它不含 E2E，也不因 `packages/shared` 没有测试脚本而失败。
 
 ## 8. 功能开发指南
 
@@ -278,12 +279,13 @@ git diff --check
 ### 11.3 发布检查清单
 
 - [ ] `npm run build` 成功
-- [ ] server unit + server full E2E + Web Vitest 显式通过；不要依赖会在 shared workspace 失败的根 `npm test`
+- [ ] server unit + server full E2E + Web Vitest 显式通过；根 `npm test` 另行运行，作为各 workspace 测试的汇总入口，不替代 E2E
+- [ ] `npm run lint` 通过（`--max-warnings=0`）
 - [ ] `npm run typecheck` 无错误
 - [ ] 数据库迁移测试通过
 - [ ] 审阅并处置 `npm audit` Critical/High；如保留例外需单独记录风险接受，不能把有 Critical/High 的审计称为通过
-- [ ] 版本号更新（SemVer）
-- [ ] 若仓库维护 CHANGELOG 文件则更新；当前仓库没有 CHANGELOG，以 `docs/CURRENT-STATE.md` 记录变更和验证
+- [ ] 版本号更新（SemVer），并同步全部 5 个产品 manifest
+- [ ] 更新 `CHANGELOG.md` 与 `release-notes/<version>.json`，两者须与 GitHub Release 说明包含相同的已审阅事实
 
 ## 12. 禁止事项
 
