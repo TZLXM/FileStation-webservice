@@ -2,6 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Safari 14 之前不支持 :where()。Tailwind preflight 里有几条规则的选择器列表
+ * 混入了 :where()，选择器列表只要有一个不合法，整条规则就会被丢弃，于是这些
+ * 重置在旧 Safari 上完全不生效：button 退回系统默认的灰色底（表现为可点击处
+ * 出现灰色/黑色块），[hidden] 的 display 重置也一并失效。
+ * 这里给一份不依赖 :where() 的等价规则。
+ */
+@layer base {
+  button,
+  input[type='button'],
+  input[type='reset'],
+  input[type='submit'] {
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: transparent;
+    background-image: none;
+  }
+
+  [hidden] {
+    display: none;
+  }
+}
+
 body {
   @apply bg-gray-50 text-gray-900;
 }

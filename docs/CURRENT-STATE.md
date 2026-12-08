@@ -6,6 +6,7 @@
 - **旧版 Safari 登录后白屏**：`FilesPage` 直接调用 `MediaQueryList.addEventListener('change')`，该 API 从 Safari 14 才有，macOS 10.13 上的 Safari 报 `addEventListener is not a function` 并中断页面渲染。新增 `lib/media-query.ts` 的 `watchMediaQuery`，优先用 `addEventListener`，其次回退到已废弃的 `addListener/removeListener`，两者都没有时返回空退订函数。
 - **批量与文件夹上传**：上传区改为多选，最多 200 个文件按顺序逐个上传，显示「第 x/y 个文件」并在结束时汇总成功数量；新增「选择文件夹上传」，按 `webkitRelativePath` 在当前位置下建立虚拟文件夹层级，已存在的同名文件夹复用（先读 `/folders/tree` 建索引，仅对缺失层级 `POST /folders`）。单个文件仍复用原有的初始化、续传记录和分块校验流程，失败不再中断整批。
 - **旧版 Safari 无法上传（macOS 10.13 实测）**：分块上传调用 `Blob.prototype.arrayBuffer()`，该 API 从 Safari 14 才有，旧引擎上初始化上传会话后一读分块就抛异常，表现为上传失败、断点续传不可用，而下载与建文件夹正常。新增 `lib/blob-bytes.ts`，原生方法存在时直接用，缺失时回退 `FileReader.readAsArrayBuffer`。文件夹删除返回的 400 是既有的 `FOLDER_NOT_EMPTY` 保护（文件夹内仍有子文件夹或文件），与上传故障无关。
+- **旧版 Safari 按钮显示灰底**：Tailwind preflight 的按钮重置规则选择器里含 `:where()`（`button,input:where([type=button]),…`）。Safari 14 之前不支持该伪类，而 CSS 选择器列表只要有一个不合法，整条规则就被丢弃，于是 `background-color: transparent`、`-webkit-appearance` 全部失效，按钮退回系统默认灰底——页面上所有没有显式背景色的按钮（文件夹条目、`+ 新建` 等）都出现灰/黑色块。同一机制也丢掉了 `[hidden]:where(...)` 的 `display:none`。已在 `index.css` 的 base 层补上不依赖 `:where()` 的 `appearance: none` + 透明背景重置和 `[hidden]{display:none}`，并在构建产物中确认新规则存在。
 - **验证**：lint 0/0；typecheck 通过；build 通过（dist-root 与 dist-fs）；server unit 58 suites / 364 passed / 20 todo；server E2E 18 suites / 144 passed；Web no-cache 25 files / 269 passed。新增用例覆盖原生与 FileReader 两条读取路径、读取失败分支，以及模拟缺少 `Blob.arrayBuffer` 时的完整上传。
 - 产品版本仍为 `0.2.5`，未创建 0.2.6 的发布证据、release notes 或 tag。
 
