@@ -3,6 +3,7 @@ import { useDropzone } from 'react-dropzone';
 import { ApiError, api, type UploadApiStatus } from '../lib/api';
 import { listPending, removePending, savePending, type PendingUpload } from '../lib/pending-uploads';
 import { Sha256ComputationError, sha256Hex } from '../lib/sha256';
+import { readBlobBytes } from '../lib/blob-bytes';
 import type { FolderNode, UploadInitResponse, UploadStatus } from '@filestation/shared';
 
 type ProbeState = 'checking' | 'ready' | 'error';
@@ -271,7 +272,7 @@ export default function FileUpload({ onUploadComplete, folderId }: {
       const start = partNumber * entry.chunk_size;
       const end = Math.min(start + entry.chunk_size, file.size);
       const chunk = file.slice(start, end);
-      const buffer = await chunk.arrayBuffer();
+      const buffer = await readBlobBytes(chunk);
       throwIfAborted(signal);
       const checksum = await sha256Hex(buffer);
       throwIfAborted(signal);

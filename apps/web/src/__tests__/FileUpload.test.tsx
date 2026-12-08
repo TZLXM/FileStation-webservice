@@ -662,6 +662,36 @@ describe('FileUpload resume UI', () => {
     );
   });
 
+  it('uploads through FileReader when the engine has no Blob.arrayBuffer', async () => {
+    mockCryptoDigest();
+    const onUploadComplete = vi.fn();
+    mockedApi.post
+      .mockResolvedValueOnce({ data: {
+        upload_id: 'legacy-upload', upload_token: 'legacy-token', chunk_size: 4,
+      } } as never)
+      .mockResolvedValueOnce({ data: { file_id: 'file-1' } } as never);
+    const legacyFile = new File([new Uint8Array([65, 66, 67, 68])], 'legacy.bin', {
+      type: 'application/octet-stream',
+    });
+    // Simulate Safari before 14, where Blob.prototype.arrayBuffer is absent.
+    const proto = Blob.prototype as unknown as { arrayBuffer?: () => Promise<ArrayBuffer> };
+    const originalArrayBuffer = proto.arrayBuffer;
+    delete proto.arrayBuffer;
+    try {
+      const { container } = render(<FileUpload onUploadComplete={onUploadComplete} folderId={null} />);
+
+      fireEvent.change(fileInput(container), { target: { files: [legacyFile] } });
+
+      await waitFor(() => expect(onUploadComplete).toHaveBeenCalledTimes(1));
+      expect(mockedApi.put).toHaveBeenCalledTimes(1);
+      expect(mockedApi.put).toHaveBeenCalledWith(
+        '/uploads/legacy-upload/parts/0', expect.anything(), expect.objectContaining({ 'X-Part-Checksum': expect.any(String) }), expect.any(AbortSignal),
+      );
+    } finally {
+      if (originalArrayBuffer) proto.arrayBuffer = originalArrayBuffer;
+    }
+  });
+
   it('creates the missing folder chain for a folder upload and reuses existing folders', async () => {
     mockCryptoDigest();
     const onUploadComplete = vi.fn();
