@@ -23,6 +23,7 @@ const CANDIDATE_TO_TAG_ALLOWLIST = new Set([
   "docs/CURRENT-STATE.md",
   "release-evidence/v0.2.0.json",
   "release-evidence/v0.2.5.json",
+  "release-evidence/v0.2.6.json",
 ]);
 
 export class ReleaseValidationError extends Error {

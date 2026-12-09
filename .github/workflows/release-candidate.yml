@@ -12,7 +12,7 @@ on:
       version:
         description: Stable SemVer without the v prefix
         required: true
-        default: 0.2.5
+        default: 0.2.6
         type: string
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
         env:
           RUN_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
           REQUESTED_SOURCE: ${{ inputs.source_commit }}
-          REQUESTED_VERSION: ${{ inputs.version || '0.2.5' }}
+          REQUESTED_VERSION: ${{ inputs.version || '0.2.6' }}
         run: |
           set -euo pipefail
           node scripts/release/validate-version.mjs --version "$REQUESTED_VERSION" --tag "v$REQUESTED_VERSION"

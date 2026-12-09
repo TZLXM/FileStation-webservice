@@ -1725,7 +1725,7 @@ test("candidate and tag workflows bind exact source and run final platform integ
   );
   assert.match(platform, /npm test --workspace=@filestation\/updater/);
   assert.match(platform, /node "\$smoke_root\/scripts\/release\/smoke-artifact\.mjs"/);
-  assert.match(candidate, /default:\s*0\.2\.5/);
+  assert.match(candidate, /default:\s*0\.2\.6/);
   assert.match(
     candidate,
     /ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\|\|\s*github\.sha\s*\}\}/,
