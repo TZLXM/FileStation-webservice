@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import packageMetadata from '../package.json';
 import { UPDATE_FETCH, UPDATE_TRUSTED_KEY } from '../src/updates/updates.tokens';
 import {
   createApp,
@@ -85,7 +86,7 @@ describe('update management API (e2e)', () => {
       .expect(200);
     expect(status.body).toEqual(
       expect.objectContaining({
-        current_version: '0.2.5',
+        current_version: packageMetadata.version,
         publisher_status: 'unconfigured',
       }),
     );

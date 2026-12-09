@@ -5,6 +5,7 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { createHash } from 'node:crypto';
 import request from 'supertest';
+import packageMetadata from '../package.json';
 import { AttemptJournal } from '@filestation/updater';
 import { startValidationApplication } from './maintenance/server-startup';
 import {
@@ -118,7 +119,7 @@ describe('UpdateValidationModule', () => {
       status: 'validating',
       attempt_id: intent.attempt.attemptId,
       fence: intent.attempt.fence,
-      version: '0.2.5',
+      version: packageMetadata.version,
       database: {
         integrity: 'ok',
         foreign_keys: 0,
