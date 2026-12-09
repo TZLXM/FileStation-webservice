@@ -1,5 +1,15 @@
 # Current State
 
+## 2026-12-09 v0.2.6 candidate 069ca5e acceptance
+
+- **候选来源**：commit `069ca5e7dd6a9e83f77a4236a3db5a47077267af`，CI run `48222165072`，resolve、linux-x64、windows-x64、record 四个作业全部成功。
+- **制品摘要**：linux-x64 `sha256:332f00ae6b32666ea4f336713e0441933025a5354e245e8912b64c4f4be24af8`（48,220,574 B），windows-x64 `sha256:823bc59621b82fe7ec8fcf27681390041c1fe21f85f29e33b3d2dde5c5b1def0`（60,772,271 B）。下载后的归档字节与 `artifact-metadata.json` 的大小和摘要逐项一致。
+- **Windows 本机验收**（隔离目录 `C:\FS-accept`）：用已发布的 v0.2.5 Windows 制品建立真实旧部署，初始化 `admin` 并上传 `legacy.txt`（sha256 `7e6f382a5190790cb715fee617288e757011929abfb5786b8c57e42e8bb43f97`）；记录旧 PID `24744`、`win32:` 引导标识与进程创建时间后停止进程，bootstrap 的 dry-run 与实跑均以 exit 0 完成。
+- **布局与快照**：安装根生成 `current` → `releases/v0.2.5-5507fae81357`、`backups/bootstrap-5507fae81357f3eb0fe6d37a/`（含 `MANIFEST.json`、`legacy-source`、`env`、`database.sqlite`）、`managed-install.json` 与受保护的 `.env`；`preserve` 策略使数据库、存储与临时目录仍指向旧部署原位置。快照 `database.sqlite` 的 `integrity_check` 为 `ok`，外键违例 0，23 张表，4 条迁移记录，1 个管理员账号。
+- **托管启动与数据**：`node updater/dist/cli.js launch --root .` 成功，日志标注 `Managed startup` 的 install 与 release；登录通过，旧文件 `legacy.txt` 回读 sha256 与上传前一致，新文件 `after-bootstrap.txt` 上传并回读 sha256 一致；`updater status` 返回 `no-active-update`。
+- **需要说明的一点**：bootstrap 把当前运行的旧版本打包为首个托管 release（`v0.2.5-5507fae81357`），0.2.6 本体要经更新通道进入。因此本次验收覆盖的是托管布局、快照、迁移、登录与数据完整性，真实 0.2.5→0.2.6 更新与提交前回滚仍属发布后验证。
+- **尚未完成**：Linux Docker 验收（bootstrap、Nginx 根与 `/fs/`、Docker 自更新拒绝）、375px、TOTP/恢复码、刷新续传。验收夹具位于 `C:\FS-accept`（install 约 640 MB / 72,558 个文件，source 约 211 MB / 24,403 个文件），确认后可整体删除。
+
 ## 2026-12-09 v0.2.6 post-release verification approval
 
 The user approved full acceptance for 0.2.6 with one structural exception: `updateSystem.confirmedUpdate.linuxX64`, `updateSystem.confirmedUpdate.windowsX64`, `updateSystem.rollbackBeforeCommit.linuxX64` and `updateSystem.rollbackBeforeCommit.windowsX64` are verified after publication.
