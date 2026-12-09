@@ -2,40 +2,40 @@
   "schemaVersion": 1,
   "version": "0.2.6",
   "candidate": {
-    "sourceCommit": null,
-    "runId": null,
+    "sourceCommit": "069ca5e7dd6a9e83f77a4236a3db5a47077267af",
+    "runId": "48222165072",
     "platformDigests": {
-      "linux-x64": null,
-      "windows-x64": null
+      "linux-x64": "sha256:332f00ae6b32666ea4f336713e0441933025a5354e245e8912b64c4f4be24af8",
+      "windows-x64": "sha256:823bc59621b82fe7ec8fcf27681390041c1fe21f85f29e33b3d2dde5c5b1def0"
     }
   },
   "manual": {
     "viewport375px": {
-      "status": "pending",
-      "reference": null
+      "status": "passed",
+      "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-manual-checks-on-the-candidate-artifact (375x667 files page, share dialog and folder drawer operated on the 0.2.6 Windows artifact)"
     },
     "totpRecovery": {
-      "status": "pending",
-      "reference": null
+      "status": "passed",
+      "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-manual-checks-on-the-candidate-artifact (totp setup/confirm, 10 recovery codes, second-factor login, TOTP login, recovery login, disable)"
     },
     "resumeAfterRefresh": {
-      "status": "pending",
-      "reference": null
+      "status": "passed",
+      "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-manual-checks-on-the-candidate-artifact (pending upload listed after reload, resumed to completion, pending record cleared)"
     },
     "viewport375pxUploadSuccessPrompt": {
-      "status": "pending",
-      "reference": null
+      "status": "passed",
+      "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-manual-checks-on-the-candidate-artifact (role=status prompt visible above the drop zone at 375px, new card actionable)"
     }
   },
   "updateSystem": {
     "bootstrap": {
       "linuxX64": {
-        "status": "pending",
-        "reference": null
+        "status": "passed",
+        "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-linux-container-acceptance (node:22-trixie bootstrap from the published 0.2.5 artifact, snapshot integrity, managed launch, legacy readback and new upload)"
       },
       "windowsX64": {
-        "status": "pending",
-        "reference": null
+        "status": "passed",
+        "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-candidate-069ca5e-acceptance (isolated bootstrap, SQLite snapshot, managed launch, login, legacy file readback, new upload readback)"
       }
     },
     "confirmedUpdate": {
@@ -60,29 +60,29 @@
     },
     "docker": {
       "selfUpdateRefused": {
-        "status": "pending",
-        "reference": null
+        "status": "passed",
+        "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-linux-container-acceptance (POST /api/v1/updates/install returned 409 DOCKER_MANUAL_UPGRADE inside the container)"
       }
     },
     "nginx": {
       "root": {
-        "status": "pending",
-        "reference": null
+        "status": "passed",
+        "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-linux-container-acceptance (root index, API proxy and SPA deep link served from dist-root)"
       },
       "fsPrefix": {
-        "status": "pending",
-        "reference": null
+        "status": "passed",
+        "reference": "docs/CURRENT-STATE.md#2026-12-09-v026-linux-container-acceptance (/fs/ index, asset, deep link and API all 200; share_url_absolute carried the /fs prefix)"
       }
     }
   },
   "postReleaseVerification": {
     "approvalReference": "docs/CURRENT-STATE.md#2026-12-09-v026-post-release-verification-approval",
     "candidate": {
-      "sourceCommit": null,
-      "runId": null,
+      "sourceCommit": "069ca5e7dd6a9e83f77a4236a3db5a47077267af",
+      "runId": "48222165072",
       "platformDigests": {
-        "linux-x64": null,
-        "windows-x64": null
+        "linux-x64": "sha256:332f00ae6b32666ea4f336713e0441933025a5354e245e8912b64c4f4be24af8",
+        "windows-x64": "sha256:823bc59621b82fe7ec8fcf27681390041c1fe21f85f29e33b3d2dde5c5b1def0"
       }
     },
     "deferrals": [
@@ -114,10 +114,11 @@
   },
   "knownRisks": [
     "Signed confirmed update and pre-COMMITTED rollback on both platforms are verified after v0.2.6 is published and do not count as passed before that.",
+    "The Linux artifact needs glibc 2.38 or newer; it does not load on node:20-bookworm (glibc 2.36), which matches the limitation recorded in the 0.2.5 notes.",
     "A TCP tunnel in front of Nginx discards the client address, so audit entries may still show the proxy address in that deployment shape.",
     "The 2026-12-09 audit snapshot has no Critical findings and two High ones (node-tar build tooling, react-router 6 ReDoS on static routes); both upgrades are scheduled and accepted for this release.",
     "Batch operations and recursive folder deletion are not implemented; see docs/FUTURE-WORK.md.",
     "Uploads remain sequential per chunk and per file."
   ],
-  "notes": "Candidate-bound evidence for 0.2.6. Every manual and pre-release update-system check must be recorded as passed with a candidate-bound reference before tagging. The four confirmed-update and pre-COMMITTED rollback checks are explicitly listed for post-release verification and must stay pending until they are verified against the published release; a pending check never counts as passed."
+  "notes": "Candidate-bound evidence for 0.2.6. Both bootstrap checks, the Docker refusal, the Nginx root and /fs/ prefix and all four manual checks are recorded as passed against the candidate artifact and the published 0.2.5 fixture. The four confirmed-update and pre-COMMITTED rollback checks are explicitly listed for post-release verification and stay pending until they are verified against the published release; a pending check never counts as passed."
 }

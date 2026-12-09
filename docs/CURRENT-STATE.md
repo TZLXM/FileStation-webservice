@@ -1,5 +1,15 @@
 # Current State
 
+## 2026-12-09 v0.2.6 manual checks on the candidate artifact
+
+All of the following ran against the extracted 0.2.6 Windows artifact (`C:\FS-accept\candidate-win\filestation-v0.2.6-win-x64`, static serving on `127.0.0.1:8126`), not against the managed install, because the managed layout runs the packaged 0.2.5 release until an update happens.
+
+- **375px interactions** (`manual.viewport375px`): at 375×667 the files page renders the banner with the folder drawer button, the upload drop zone with both buttons, and file cards (not a table) with all seven actions. The share dialog opens with its protection radios, download limit and expiry inputs, and the folder drawer opens full-width with 新建根文件夹 and the folder list. All elements were reachable and operable.
+- **375px upload success prompt** (`manual.viewport375pxUploadSuccessPrompt`): uploading `sample-375.txt` at 375×667 produced a visible `role="status"` message `sample-375.txt 上传完成。` above the drop zone, and the new card appeared with its actions; nothing was clipped or hidden.
+- **TOTP and recovery codes** (`manual.totpRecovery`): `POST /auth/totp/setup` returned a 16-character secret, `POST /auth/totp/confirm` accepted a computed 6-digit code, `POST /auth/recovery/generate` returned 10 one-time codes, subsequent password logins returned `requires_second_factor` with `available_methods: ["totp"]`, `POST /auth/login/totp` and `POST /auth/recovery/verify` both returned access tokens, and `POST /auth/totp/disable` restored password-only login. Codes from the same 30-second window are rejected as reused, so each step waited for the next window.
+- **Resume after refresh** (`manual.resumeAfterRefresh`): a pending upload session was recorded, the page was reloaded, the 待续传上传 region listed `resume-check.txt` with 0 % progress and 继续上传/放弃上传 actions, and re-selecting the matching file completed the upload (`resume-check.txt 上传完成。`, 1000 B in the list) with the pending record cleared.
+- **Evidence scripts**: `runtime/acceptance/scripts/` holds `fs-acceptance.mjs`, `db-check.mjs`, `update-status.mjs`, `nginx-check.mjs`, `totp-checks.mjs` and `resume-setup.mjs`; they contain no credentials baked in, and the fixture instance uses `admin` / `Admin123456` only inside the isolated acceptance directories.
+
 ## 2026-12-09 v0.2.6 candidate 069ca5e acceptance
 
 - **候选来源**：commit `069ca5e7dd6a9e83f77a4236a3db5a47077267af`，CI run `48222165072`，resolve、linux-x64、windows-x64、record 四个作业全部成功。
