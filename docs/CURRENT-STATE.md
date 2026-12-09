@@ -10,6 +10,17 @@
 - **需要说明的一点**：bootstrap 把当前运行的旧版本打包为首个托管 release（`v0.2.5-5507fae81357`），0.2.6 本体要经更新通道进入。因此本次验收覆盖的是托管布局、快照、迁移、登录与数据完整性，真实 0.2.5→0.2.6 更新与提交前回滚仍属发布后验证。
 - **尚未完成**：Linux Docker 验收（bootstrap、Nginx 根与 `/fs/`、Docker 自更新拒绝）、375px、TOTP/恢复码、刷新续传。验收夹具位于 `C:\FS-accept`（install 约 640 MB / 72,558 个文件，source 约 211 MB / 24,403 个文件），确认后可整体删除。
 
+## 2026-12-09 v0.2.6 Linux container acceptance
+
+- **运行环境**：`node:22-trixie`（glibc 2.41）。`node:20-bookworm` 无法加载制品的 `sqlite3` 原生绑定，报 `version GLIBC_2.38 not found`；这与 v0.2.5 发布说明中「Bookworm/glibc 2.36 不能据此认定未重建制品兼容」一致，Linux 制品要求 glibc ≥ 2.38。
+- **容器**：`--init`（tini）启动。缺少 init 时被终止的旧进程会变成僵尸，`/proc/<pid>` 仍存在，bootstrap 以 `old process is still alive` 拒绝执行。
+- **bootstrap**：用已发布 v0.2.5 Linux 制品建立旧部署（`admin` 与 `legacy.txt`，sha256 `6f7824dd98faccee3c1b2d370d9a6208172996725677e48b68ba82ab1d1b58e0`），记录 `linux:<boot_id>` 与 `linux-starttime:<第22字段>` 后停止进程；dry-run 与实跑均 exit 0，安装根生成 `current` → `releases/v0.2.5-872990240a1f`、`backups/bootstrap-872990240a1f983b8839f09f/` 与 `managed-install.json`。
+- **快照与数据**：快照 `database.sqlite` 的 `integrity_check` 为 `ok`，外键违例 0，23 张表，4 条迁移，1 个账号；托管启动后登录成功，旧文件回读 sha256 一致，新文件 `after-bootstrap.txt` 上传并回读 sha256 一致。
+- **Nginx 根路径**：`/` 返回 200 且为 SPA 入口，`/api/v1/auth/status` 经代理返回 200，`/files` 深链回落 `index.html`。
+- **Nginx `/fs/` 前缀**：`/fs/`、`/fs/favicon.svg`、`/fs/files/...` 深链与 `/fs/api/v1/auth/status` 全部 200，登录与文件列表正常；创建分享返回 `share_url_absolute = http://127.0.0.1/fs/s/vGZNKkXdaKn57pXbqS813A`，带 `/fs` 前缀。
+- **Docker 自更新拒绝**：容器内检测到 `/.dockerenv`，`POST /api/v1/updates/install` 返回 409 与 `DOCKER_MANUAL_UPGRADE`，`/api/v1/updates/status` 为 200。
+- **一点说明**：托管安装运行的是打包进来的旧版本，`share_url_absolute` 等 0.2.6 新行为要在直接运行 0.2.6 制品时才可见，因此 Nginx 与分享前缀两项针对候选产物本身验证，bootstrap 与快照针对托管布局验证。
+
 ## 2026-12-09 v0.2.6 post-release verification approval
 
 The user approved full acceptance for 0.2.6 with one structural exception: `updateSystem.confirmedUpdate.linuxX64`, `updateSystem.confirmedUpdate.windowsX64`, `updateSystem.rollbackBeforeCommit.linuxX64` and `updateSystem.rollbackBeforeCommit.windowsX64` are verified after publication.
