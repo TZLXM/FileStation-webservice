@@ -92,3 +92,22 @@ test("allows only official CDN redirects and rejects declared/observed response 
     }),
   ).rejects.toThrow("mismatch");
 });
+
+test("accepts a decoded body whose content-length still describes the encoded size", async () => {
+  const url =
+    "https://github.com/TZLXM/FileStation-webservice/releases/download/v1/a";
+  // GitHub serves the release API gzip-encoded: fetch decodes the body but
+  // leaves content-length at the compressed size.
+  const body = JSON.stringify({ tag_name: "v1.2.3", assets: [] });
+  const bytes = await boundedFetch(url, {
+    fetch: async () =>
+      new Response(body, {
+        headers: {
+          "content-encoding": "gzip",
+          "content-length": "17",
+        },
+      }),
+    maxBytes: 4096,
+  });
+  expect(bytes.toString()).toBe(body);
+});

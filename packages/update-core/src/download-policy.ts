@@ -113,6 +113,10 @@ export async function boundedFetch(
         throw new Error("Unexpected release response");
       }
       const declared = response.headers.get("content-length");
+      // fetch decodes gzip/br/deflate bodies but leaves content-length at the
+      // encoded size, so the equality check only applies to identity responses.
+      const encoding = (response.headers.get("content-encoding") ?? "").trim().toLowerCase();
+      const decodedByRuntime = encoding !== "" && encoding !== "identity";
       if (
         declared &&
         (!/^\d+$/.test(declared) || Number(declared) > options.maxBytes)
@@ -131,7 +135,7 @@ export async function boundedFetch(
         if (size > options.maxBytes) throw new Error("Response size limit");
         chunks.push(Buffer.from(value));
       }
-      if (declared && size !== Number(declared))
+      if (!decodedByRuntime && declared && size !== Number(declared))
         throw new Error("Response size mismatch");
       return Buffer.concat(chunks, size);
     }

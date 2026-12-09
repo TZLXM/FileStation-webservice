@@ -1,5 +1,14 @@
 # Current State
 
+## 2026-12-09 v0.2.6 post-release verification found a blocking update defect
+
+- **发布结果**：`v0.2.6` Release 于 2026-12-09T16:06:45Z 发布，五个作业全部成功；四个资产与候选摘要一致（linux `332f00ae…`、windows `823bc596…`、`update-manifest.json` 8,468 B、`update-manifest.json.sig` 64 B）。
+- **真实更新检查失败**：在托管 0.2.5 实例上调用 `POST /api/v1/updates/check` 返回 `UPDATE_CHECK_FAILED`。直接调用 `fetchLatestRelease` 复现出 `Response size mismatch`。
+- **根因**：GitHub 的 Release API 以 gzip 返回（`content-encoding: gzip`），`content-length` 是压缩后的长度，而 `packages/update-core/src/download-policy.ts` 用解压后的字节数与它比较（实测 4,856 对 14,977），因此必然失败。该缺陷同时存在于 0.2.5 与 0.2.6，意味着**任何已安装实例都无法自动更新到 0.2.6**。
+- **修复**：仅当响应没有传输编码（或为 `identity`）时才做长度一致性校验；新增回归用例覆盖 gzip 场景。`@filestation/update-core` 测试 10/10 通过。用修复后的构建调用 `fetchLatestRelease` 能成功取到 v0.2.6 并验证签名，两个平台摘要与证据一致。
+- **第二个环境问题**：本机 Node 的证书包无法验证 `github.com`（`unable to get local issuer certificate`），而 `api.github.com` 正常；加 `--use-system-ca` 后恢复正常。这不属于代码缺陷，但说明升级验收环境需要显式信任系统根证书。
+- **影响与后续**：0.2.6 的 `confirmedUpdate` 与 `rollbackBeforeCommit` 无法完成，不能标记为 passed。修复需要作为 0.2.7 发布；已安装的 0.2.5/0.2.6 必须按 `UPDATING.md` 做一次性手动 bootstrap 才能到达 0.2.7，之后的自动更新才可用。提交前故障回滚仍缺少可复用的受控故障注入手段，需要在 0.2.7 的验收里补上。
+
 ## 2026-12-09 v0.2.6 manual checks on the candidate artifact
 
 All of the following ran against the extracted 0.2.6 Windows artifact (`C:\FS-accept\candidate-win\filestation-v0.2.6-win-x64`, static serving on `127.0.0.1:8126`), not against the managed install, because the managed layout runs the packaged 0.2.5 release until an update happens.
