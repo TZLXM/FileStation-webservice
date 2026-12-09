@@ -96,7 +96,7 @@ function validEvidence(version = "0.2.0") {
       viewport375px: passed("manual/375px"),
       totpRecovery: passed("manual/totp-recovery"),
       resumeAfterRefresh: passed("manual/resume-after-refresh"),
-      ...(version === "0.2.5"
+      ...(version === "0.2.5" || version === "0.2.6"
         ? {
             viewport375pxUploadSuccessPrompt: passed(
               "manual/375px-upload-success-prompt",
@@ -108,7 +108,7 @@ function validEvidence(version = "0.2.0") {
     notes: "Structured evidence only; Pending prose is intentionally ignored.",
   };
 
-  if (version === "0.2.5") {
+  if (version === "0.2.5" || version === "0.2.6") {
     evidence.updateSystem = {
       bootstrap: {
         linuxX64: passed("manual/bootstrap-linux-x64"),
@@ -899,4 +899,109 @@ test("CI runs release-gate tests without treating pending production evidence as
   const workflow = await readFile(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
   assert.match(workflow, /^ {8}run: node --test scripts\/ci\/verify-release-gate\.test\.mjs\r?$/m);
   assert.doesNotMatch(workflow, /run:.*(?:npm run verify:release-gate|node scripts\/ci\/verify-release-gate\.mjs)/);
+});
+
+const POST_RELEASE_CHECKS = [
+  "updateSystem.confirmedUpdate.linuxX64",
+  "updateSystem.confirmedUpdate.windowsX64",
+  "updateSystem.rollbackBeforeCommit.linuxX64",
+  "updateSystem.rollbackBeforeCommit.windowsX64",
+];
+
+function postReleaseDeferrals(checks = POST_RELEASE_CHECKS) {
+  return checks.map((check) => ({
+    check,
+    reason: "The updater can only fetch the latest stable Release.",
+    risk: "Signed update and rollback stay unproven until publication.",
+    closureCondition: "Verify against the published release and record evidence.",
+  }));
+}
+
+function postReleaseEvidence(deferrals = postReleaseDeferrals()) {
+  const evidence = validEvidence("0.2.6");
+  for (const { check } of deferrals) {
+    setUpdateCheck(evidence, check, pending());
+  }
+  evidence.postReleaseVerification = {
+    approvalReference: "release-approval/post-release-v0.2.6",
+    candidate: structuredClone(evidence.candidate),
+    deferrals: structuredClone(deferrals),
+  };
+  return evidence;
+}
+
+test("accepts v0.2.6 only when listed update checks stay pending for post-release verification", async () => {
+  const result = await verifyFixture("0.2.6", postReleaseEvidence());
+
+  assert.equal(result.version, "0.2.6");
+});
+
+test("rejects v0.2.6 pending update checks that are not declared as post-release", async () => {
+  const evidence = validEvidence("0.2.6");
+  setUpdateCheck(
+    evidence,
+    "updateSystem.confirmedUpdate.windowsX64",
+    pending(),
+  );
+
+  await assert.rejects(
+    verifyFixture("0.2.6", evidence),
+    /postReleaseVerification must list pending checks/,
+  );
+});
+
+test("rejects v0.2.6 post-release deferrals outside the approved checks", async () => {
+  const deferrals = postReleaseDeferrals([
+    "updateSystem.bootstrap.windowsX64",
+  ]);
+  const evidence = postReleaseEvidence(deferrals);
+  setUpdateCheck(evidence, "updateSystem.bootstrap.windowsX64", pending());
+
+  await assert.rejects(
+    verifyFixture("0.2.6", evidence),
+    /not an approved post-release check/,
+  );
+});
+
+test("rejects v0.2.6 post-release deferrals that are already passed", async () => {
+  const evidence = validEvidence("0.2.6");
+  evidence.postReleaseVerification = {
+    approvalReference: "release-approval/post-release-v0.2.6",
+    candidate: structuredClone(evidence.candidate),
+    deferrals: postReleaseDeferrals(),
+  };
+
+  await assert.rejects(
+    verifyFixture("0.2.6", evidence),
+    /must stay pending until it is verified/,
+  );
+});
+
+test("rejects v0.2.6 post-release deferrals bound to a different candidate", async () => {
+  const evidence = postReleaseEvidence();
+  evidence.postReleaseVerification.candidate.runId = "999999999";
+
+  await assert.rejects(
+    verifyFixture("0.2.6", evidence),
+    /postReleaseVerification\.candidate\.runId does not match/,
+  );
+});
+
+test("rejects v0.2.6 that reuses the v0.2.5 first-release exception", async () => {
+  const evidence = validEvidence("0.2.6");
+  evidence.firstReleaseException = validFirstReleaseException({
+    candidate: evidence.candidate,
+  });
+
+  await assert.rejects(verifyFixture("0.2.6", evidence), /firstReleaseException/);
+});
+
+test("requires the upload-success-prompt manual field for v0.2.6", async () => {
+  const evidence = postReleaseEvidence();
+  delete evidence.manual.viewport375pxUploadSuccessPrompt;
+
+  await assert.rejects(
+    verifyFixture("0.2.6", evidence),
+    /viewport375pxUploadSuccessPrompt/,
+  );
 });

@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "version": "0.2.6",
+  "candidate": {
+    "sourceCommit": null,
+    "runId": null,
+    "platformDigests": {
+      "linux-x64": null,
+      "windows-x64": null
+    }
+  },
+  "manual": {
+    "viewport375px": {
+      "status": "pending",
+      "reference": null
+    },
+    "totpRecovery": {
+      "status": "pending",
+      "reference": null
+    },
+    "resumeAfterRefresh": {
+      "status": "pending",
+      "reference": null
+    },
+    "viewport375pxUploadSuccessPrompt": {
+      "status": "pending",
+      "reference": null
+    }
+  },
+  "updateSystem": {
+    "bootstrap": {
+      "linuxX64": {
+        "status": "pending",
+        "reference": null
+      },
+      "windowsX64": {
+        "status": "pending",
+        "reference": null
+      }
+    },
+    "confirmedUpdate": {
+      "linuxX64": {
+        "status": "pending",
+        "reference": null
+      },
+      "windowsX64": {
+        "status": "pending",
+        "reference": null
+      }
+    },
+    "rollbackBeforeCommit": {
+      "linuxX64": {
+        "status": "pending",
+        "reference": null
+      },
+      "windowsX64": {
+        "status": "pending",
+        "reference": null
+      }
+    },
+    "docker": {
+      "selfUpdateRefused": {
+        "status": "pending",
+        "reference": null
+      }
+    },
+    "nginx": {
+      "root": {
+        "status": "pending",
+        "reference": null
+      },
+      "fsPrefix": {
+        "status": "pending",
+        "reference": null
+      }
+    }
+  },
+  "postReleaseVerification": {
+    "approvalReference": "docs/CURRENT-STATE.md#2026-12-09-v026-post-release-verification-approval",
+    "candidate": {
+      "sourceCommit": null,
+      "runId": null,
+      "platformDigests": {
+        "linux-x64": null,
+        "windows-x64": null
+      }
+    },
+    "deferrals": [
+      {
+        "check": "updateSystem.confirmedUpdate.linuxX64",
+        "reason": "The updater only reads the repository's latest stable Release, so a signed 0.2.6 candidate can only be exercised after v0.2.6 is published.",
+        "risk": "A signed confirmed update on Linux stays unproven until the published release is fetched by an installed 0.2.5 instance.",
+        "closureCondition": "Install 0.2.5 from the published release on Linux, run the real update to 0.2.6, and record candidate-bound evidence."
+      },
+      {
+        "check": "updateSystem.confirmedUpdate.windowsX64",
+        "reason": "The updater only reads the repository's latest stable Release, so a signed 0.2.6 candidate can only be exercised after v0.2.6 is published.",
+        "risk": "A signed confirmed update on Windows stays unproven until the published release is fetched by an installed 0.2.5 instance.",
+        "closureCondition": "Install 0.2.5 from the published release on Windows, run the real update to 0.2.6, and record candidate-bound evidence."
+      },
+      {
+        "check": "updateSystem.rollbackBeforeCommit.linuxX64",
+        "reason": "Pre-COMMITTED rollback needs the signed candidate that is only obtainable from the published release.",
+        "risk": "Pre-COMMITTED rollback on Linux stays unproven until the published release is available.",
+        "closureCondition": "Inject a controlled failure before COMMITTED during a real 0.2.5 to 0.2.6 update on Linux and record the rollback evidence."
+      },
+      {
+        "check": "updateSystem.rollbackBeforeCommit.windowsX64",
+        "reason": "Pre-COMMITTED rollback needs the signed candidate that is only obtainable from the published release.",
+        "risk": "Pre-COMMITTED rollback on Windows stays unproven until the published release is available.",
+        "closureCondition": "Inject a controlled failure before COMMITTED during a real 0.2.5 to 0.2.6 update on Windows and record the rollback evidence."
+      }
+    ]
+  },
+  "knownRisks": [
+    "Signed confirmed update and pre-COMMITTED rollback on both platforms are verified after v0.2.6 is published and do not count as passed before that.",
+    "A TCP tunnel in front of Nginx discards the client address, so audit entries may still show the proxy address in that deployment shape.",
+    "The 2026-12-09 audit snapshot has no Critical findings and two High ones (node-tar build tooling, react-router 6 ReDoS on static routes); both upgrades are scheduled and accepted for this release.",
+    "Batch operations and recursive folder deletion are not implemented; see docs/FUTURE-WORK.md.",
+    "Uploads remain sequential per chunk and per file."
+  ],
+  "notes": "Candidate-bound evidence for 0.2.6. Every manual and pre-release update-system check must be recorded as passed with a candidate-bound reference before tagging. The four confirmed-update and pre-COMMITTED rollback checks are explicitly listed for post-release verification and must stay pending until they are verified against the published release; a pending check never counts as passed."
+}

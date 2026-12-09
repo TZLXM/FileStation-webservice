@@ -15,6 +15,12 @@ const V025_MANUAL_CHECKS = [
   ...PHASE_2_MANUAL_CHECKS,
   "viewport375pxUploadSuccessPrompt",
 ];
+// 0.2.6 keeps the upload-success-prompt check as a mandatory manual item and
+// allows no manual deferrals.
+const V026_MANUAL_CHECKS = [
+  ...PHASE_2_MANUAL_CHECKS,
+  "viewport375pxUploadSuccessPrompt",
+];
 const UPDATE_SYSTEM_GROUPS = {
   bootstrap: ["linuxX64", "windowsX64"],
   confirmedUpdate: ["linuxX64", "windowsX64"],
@@ -31,7 +37,18 @@ const FIRST_RELEASE_EXCEPTION_CHECKS = [
   "updateSystem.rollbackBeforeCommit.windowsX64",
   "manual.viewport375pxUploadSuccessPrompt",
 ];
-const SUPPORTED_VERSIONS = new Set(["0.2.0", "0.2.5"]);
+// 0.2.6 verifies confirmed update and pre-COMMITTED rollback after publication:
+// the updater can only fetch the repository's latest stable Release, so those
+// checks cannot pass before the release that they describe exists.
+const POST_RELEASE_VERIFICATION_VERSION = "0.2.6";
+const POST_RELEASE_CHECKS = [
+  "updateSystem.confirmedUpdate.linuxX64",
+  "updateSystem.confirmedUpdate.windowsX64",
+  "updateSystem.rollbackBeforeCommit.linuxX64",
+  "updateSystem.rollbackBeforeCommit.windowsX64",
+];
+const UPDATE_SYSTEM_VERSIONS = new Set(["0.2.5", "0.2.6"]);
+const SUPPORTED_VERSIONS = new Set(["0.2.0", "0.2.5", "0.2.6"]);
 const EVIDENCE_STATUSES = new Set(["passed", "failed", "pending"]);
 
 class ReleaseGateError extends Error {
@@ -257,7 +274,9 @@ function validateManualRecord(record, field, deferred = false) {
 function validateManualEvidence(manual, requestedVersion, deferredChecks) {
   const checks = requestedVersion === "0.2.5"
     ? V025_MANUAL_CHECKS
-    : PHASE_2_MANUAL_CHECKS;
+    : requestedVersion === "0.2.6"
+      ? V026_MANUAL_CHECKS
+      : PHASE_2_MANUAL_CHECKS;
   assertExactObject(manual, checks, "manual");
   for (const check of checks) {
     const field = `manual.${check}`;
@@ -384,7 +403,84 @@ function validateFirstReleaseException(exception, evidence) {
   return deferredChecks;
 }
 
+function readUpdateSystemCheck(updateSystem, check) {
+  return check
+    .split(".")
+    .slice(1)
+    .reduce((value, part) => (value === null || typeof value !== "object" ? undefined : value[part]), updateSystem);
+}
+
+/**
+ * 0.2.6 的 confirmedUpdate 与 rollbackBeforeCommit 只能在发布后用正式 Release
+ * 验证，因此允许它们保持 pending，但必须显式列出、绑定同一候选，并写明原因、
+ * 风险与完成条件；未列出的 pending 一律拒绝。
+ */
+function validatePostReleaseVerification(block, evidence) {
+  const field = "postReleaseVerification";
+  assertExactObject(block, ["approvalReference", "candidate", "deferrals"], field);
+
+  validateNonEmptyString(block.approvalReference, `${field}.approvalReference`);
+  validateCandidate(block.candidate, `${field}.candidate`);
+  validateCandidateDigests(block.candidate, `${field}.candidate`);
+  for (const candidateField of ["sourceCommit", "runId"]) {
+    if (block.candidate[candidateField] !== evidence.candidate[candidateField]) {
+      fail(`${field}.candidate.${candidateField} does not match evidence.candidate.${candidateField}`);
+    }
+  }
+  for (const platform of ["linux-x64", "windows-x64"]) {
+    if (
+      block.candidate.platformDigests[platform] !==
+      evidence.candidate.platformDigests[platform]
+    ) {
+      fail(
+        `${field}.candidate.platformDigests.${platform} does not match evidence.candidate.platformDigests.${platform}`,
+      );
+    }
+  }
+
+  if (!Array.isArray(block.deferrals) || block.deferrals.length === 0) {
+    fail(`${field}.deferrals must list at least one post-release check`);
+  }
+
+  const approvedChecks = new Set(POST_RELEASE_CHECKS);
+  const deferredChecks = new Set();
+  block.deferrals.forEach((deferral, index) => {
+    const deferralField = `${field}.deferrals.${index}`;
+    assertExactObject(
+      deferral,
+      ["check", "reason", "risk", "closureCondition"],
+      deferralField,
+    );
+    if (!approvedChecks.has(deferral.check)) {
+      fail(`${deferralField}.check is not an approved post-release check`);
+    }
+    if (deferredChecks.has(deferral.check)) {
+      fail(`${deferralField}.check duplicates ${deferral.check}`);
+    }
+    deferredChecks.add(deferral.check);
+    for (const property of ["reason", "risk", "closureCondition"]) {
+      validateNonEmptyString(deferral[property], `${deferralField}.${property}`);
+    }
+    const record = readUpdateSystemCheck(evidence.updateSystem, deferral.check);
+    if (record?.status !== "pending") {
+      fail(`${deferralField}.check must stay pending until it is verified`);
+    }
+  });
+
+  return deferredChecks;
+}
+
 function validateEvidence(evidence, requestedVersion) {
+  const requiresUpdateSystem = UPDATE_SYSTEM_VERSIONS.has(requestedVersion);
+  const optionalKeys = [
+    ...(requestedVersion === FIRST_RELEASE_EXCEPTION_VERSION
+      ? ["firstReleaseException"]
+      : []),
+    ...(requestedVersion === POST_RELEASE_VERIFICATION_VERSION
+      ? ["postReleaseVerification"]
+      : []),
+  ];
+
   assertExactObject(
     evidence,
     [
@@ -394,10 +490,10 @@ function validateEvidence(evidence, requestedVersion) {
       "manual",
       "knownRisks",
       "notes",
-      ...(requestedVersion === "0.2.5" ? ["updateSystem"] : []),
+      ...(requiresUpdateSystem ? ["updateSystem"] : []),
     ],
     "evidence",
-    requestedVersion === "0.2.5" ? ["firstReleaseException"] : [],
+    optionalKeys,
   );
 
   if (evidence.schemaVersion !== 1) {
@@ -411,13 +507,42 @@ function validateEvidence(evidence, requestedVersion) {
 
   validateCandidate(evidence.candidate);
   validateCandidateDigests(evidence.candidate);
-  const deferredChecks = requestedVersion === "0.2.5"
-    && Object.hasOwn(evidence, "firstReleaseException")
-      ? validateFirstReleaseException(evidence.firstReleaseException, evidence)
-      : new Set();
+
+  let deferredChecks = new Set();
+  if (
+    requestedVersion === FIRST_RELEASE_EXCEPTION_VERSION &&
+    Object.hasOwn(evidence, "firstReleaseException")
+  ) {
+    deferredChecks = validateFirstReleaseException(
+      evidence.firstReleaseException,
+      evidence,
+    );
+  }
+  if (requestedVersion === POST_RELEASE_VERIFICATION_VERSION) {
+    const pendingPostRelease = requiresUpdateSystem
+      ? POST_RELEASE_CHECKS.filter(
+          (check) => readUpdateSystemCheck(evidence.updateSystem, check)?.status === "pending",
+        )
+      : [];
+    if (
+      pendingPostRelease.length > 0 &&
+      !Object.hasOwn(evidence, "postReleaseVerification")
+    ) {
+      fail(
+        `postReleaseVerification must list pending checks: ${pendingPostRelease.join(", ")}`,
+      );
+    }
+    if (Object.hasOwn(evidence, "postReleaseVerification")) {
+      deferredChecks = validatePostReleaseVerification(
+        evidence.postReleaseVerification,
+        evidence,
+      );
+    }
+  }
+
   validateManualEvidence(evidence.manual, requestedVersion, deferredChecks);
 
-  if (requestedVersion === "0.2.5") {
+  if (requiresUpdateSystem) {
     validateUpdateSystem(evidence.updateSystem, deferredChecks);
   }
 
