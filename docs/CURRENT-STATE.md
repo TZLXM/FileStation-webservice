@@ -1,5 +1,29 @@
 # Current State
 
+## 2026-12-09 v0.2.6 post-release verification approval
+
+The user approved full acceptance for 0.2.6 with one structural exception: `updateSystem.confirmedUpdate.linuxX64`, `updateSystem.confirmedUpdate.windowsX64`, `updateSystem.rollbackBeforeCommit.linuxX64` and `updateSystem.rollbackBeforeCommit.windowsX64` are verified after publication.
+
+The reason is structural, not scheduling. The updater reads only the repository's latest stable Release, so before v0.2.6 is published an installed 0.2.5 instance can only report "already current"; no signed 0.2.6 candidate exists anywhere it is willing to fetch. Signing also happens only in `release.yml` after the tag is pushed, so the circular dependency recorded in `docs/FUTURE-WORK.md` still stands for this release.
+
+These four checks therefore stay `pending` in `release-evidence/v0.2.6.json` and are listed under `postReleaseVerification`, which binds them to the same candidate (source commit, run ID, both platform digests) and requires a reason, risk and closure condition for each. `scripts/ci/verify-release-gate.mjs` rejects any other pending check and rejects a deferral whose record is not pending. A pending check is never counted as passed.
+
+The closure work is: install the published 0.2.5 on Windows and on Linux, run the real signed update to 0.2.6, inject a controlled failure before COMMITTED for the rollback checks, and record candidate-bound references. Until that is recorded, 0.2.6 acceptance is incomplete.
+
+## 2026-12-09 0.2.6 发布准备
+
+- **定稿范围**：14 个提交，含 MCP `download_file`、批量与文件夹上传、存储占用显示，以及分享基址、旧版 Safari（三处）与客户端 IP 五项修复。
+- **版本号**：6 个产品 manifest 与 `package-lock.json` 全部为 `0.2.6`；`validate-version.mjs --version 0.2.6 --tag v0.2.6` 通过，`database_migration` 与 `breaking_changes` 均为 `false`。
+- **发布说明**：新增 `release-notes/v0.2.6.json` 与 `CHANGELOG.md` 的 0.2.6 段落，中英双语，`validate-release-notes` 与 `render-release-notes` 均通过；`requires_manual_bootstrap` 为 `false`，`automatic_update_from` 为 `0.2.5`。
+- **门禁**：`SUPPORTED_VERSIONS` 增加 `0.2.6`；0.2.6 与 0.2.5 一样要求完整的 `updateSystem`，`manual` 增加 `viewport375pxUploadSuccessPrompt`（该例外不得被后续版本继承），并新增 `postReleaseVerification` 机制，只允许把四项发布后才能验证的更新检查列为待验，且必须与证据候选绑定。首次发布例外仍然只对 0.2.5 生效。
+- **版本校验白名单**：`CANDIDATE_TO_TAG_ALLOWLIST` 增加 `release-evidence/v0.2.6.json`，否则证据提交会被判定改动了制品输入。
+- **候选构建入口**：`release-candidate.yml` 的默认版本改为 `0.2.6`，对应断言同步更新。
+- **证据骨架**：`release-evidence/v0.2.6.json` 已建立，候选提交、运行 ID 与双平台摘要留空，人工与发布前更新检查全部 `pending`。当前门禁会以 `candidate.sourceCommit is missing` 拒绝，这是预期行为：候选构建完成前不得通过。
+- **依赖审计**：`npm update cross-spawn ws` 后 cross-spawn 为 7.1.2、ws 为 8.23.1，Critical 从 1 项清零。2026-12-09 快照仍有 2 项 High：`node-tar` 7.5.22 仅由 node-gyp 在构建期解包 npm 包时使用，`react-router` 6 的 ReDoS 需要恶意路由模式而本站路由表是静态的；两项分别计划升级到 tar 8 与 react-router 7，本版按已记录风险接受，未做破坏性升级。
+- **测试适配**：`updates.e2e-spec.ts` 与 `update-validation.module.spec.ts` 原先硬编码 `0.2.5`，改为读取 `apps/server/package.json` 的版本，避免每次版本号变更都要改测试。
+- **验证**：lint 0/0；typecheck 通过；build 通过；server unit 60 suites / 382 passed / 20 todo；server E2E 18 suites / 144 passed；Web no-cache 25 files / 270 passed；`verify-release-gate.test.mjs` 115 项通过；`release-tools.test.mjs` 通过；`git diff --check` 通过。
+- **待办**：候选构建需要把分支推到 GitHub 并运行 `release-candidate` 工作流，取得 source commit、run ID 与双平台摘要；随后完成 Windows 本机与 Linux Docker 的 bootstrap、Nginx、Docker 自更新拒绝、375px、TOTP/恢复码、刷新续传验收，再填写证据并推 tag。
+
 ## 2026-12-08 审计 IP、存储占用显示与后续工作记录
 
 - **客户端 IP**：应用此前从不采信 `X-Forwarded-For`，`req.ip` 恒为直连对端地址，反向代理后面的审计、登录锁定与 Token 记录全部落到代理地址（审计再按 /24 匿名化成 `127.0.0.0`）。现在在 `setupFullApplication` 设置 Express `trust proxy`，取值由新环境变量 `FILESTATION_TRUST_PROXY` 控制：默认 `loopback` 只信任本机代理，`loopback,10.0.0.0/8` 可追加网段，`false` 完全关闭，`true` 无条件信任（客户端可伪造，文档已标注风险）。
